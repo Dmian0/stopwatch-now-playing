@@ -18,20 +18,21 @@ struct EstadoUI {
 class Pantalla {
  public:
   bool iniciar();
-  void dibujar(const EstadoReproduccion& e, const EstadoUI& ui, uint32_t ahora);
+  void dibujar(Reproductor& r, const EstadoUI& ui, uint32_t ahora);
   // Fila tocada en las vistas de lista (-1 si ninguna)
   int filaEn(Vista v, int16_t y, uint8_t nFilas) const;
 
  private:
   void anillo(float fraccion, uint32_t color);
   void puntosVista(Vista v);
-  void vistaReproduciendo(const EstadoReproduccion& e);
-  void vistaCola(const EstadoReproduccion& e);
+  void vistaReproduciendo(const EstadoReproduccion& e, M5Canvas* img);
+  void vistaMensaje(const String& msg);
+  void vistaCola(const EstadoReproduccion& e, Reproductor& r);
   void vistaDispositivos(const EstadoReproduccion& e);
   void capaVolumen(const EstadoReproduccion& e);
   void avisoAbajo(const String& txt);
   void candado();
-  void portada(const Pista& p, int x, int y, int lado, bool pausada);
+  void portada(const Pista& p, M5Canvas* img, int x, int y, int lado, bool pausada);
   void corazon(int x, int y, int r, uint32_t color);
   String recortar(const String& s, int anchoMax);
 

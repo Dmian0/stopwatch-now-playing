@@ -123,11 +123,15 @@ void Pantalla::corazon(int x, int y, int r, uint32_t color) {
   lienzo_.drawWideLine(x + r + 1, y - r / 6, x, y + r, 0.6f, color);
 }
 
-void Pantalla::portada(const Pista& p, int x, int y, int lado, bool pausada) {
-  float k = lado / 190.0f;  // mismas proporciones que la vista previa
-  lienzo_.fillSmoothRoundRect(x, y, lado, lado, 18, p.c1);
-  lienzo_.fillSmoothCircle(x + p.cx * k, y + 70 * k, 58 * k, p.c2);
-  lienzo_.fillSmoothRoundRect(x + 20 * k, y + 118 * k, 150 * k, 40 * k, 20 * k, p.c3);
+void Pantalla::portada(const Pista& p, M5Canvas* img, int x, int y, int lado, bool pausada) {
+  if (img) {
+    img->pushSprite(&lienzo_, x, y);
+  } else {  // portada dibujada (demo, o mientras baja la imagen)
+    float k = lado / 190.0f;  // mismas proporciones que la vista previa
+    lienzo_.fillSmoothRoundRect(x, y, lado, lado, 18, p.c1);
+    lienzo_.fillSmoothCircle(x + p.cx * k, y + 70 * k, 58 * k, p.c2);
+    lienzo_.fillSmoothRoundRect(x + 20 * k, y + 118 * k, 150 * k, 40 * k, 20 * k, p.c3);
+  }
   if (pausada) {
     lienzo_.fillRectAlpha(x, y, lado, lado, 140, NEGRO);
     int bw = lado / 12, bh = lado / 3, cx = x + lado / 2, cy = y + lado / 2;
@@ -143,10 +147,34 @@ static String mmss(uint32_t ms) {
   return b;
 }
 
-void Pantalla::vistaReproduciendo(const EstadoReproduccion& e) {
+void Pantalla::vistaMensaje(const String& msg) {
+  // Nota musical
+  lienzo_.fillSmoothCircle(C - 14, 176, 13, GRIS_OSCURO);
+  lienzo_.fillSmoothCircle(C + 22, 166, 13, GRIS_OSCURO);
+  lienzo_.drawWideLine(C - 3, 176, C - 3, 120, 2.5f, GRIS_OSCURO);
+  lienzo_.drawWideLine(C + 33, 166, C + 33, 110, 2.5f, GRIS_OSCURO);
+  lienzo_.drawWideLine(C - 3, 120, C + 33, 110, 4.0f, GRIS_OSCURO);
+  // Texto en dos renglones si trae " · "
+  lienzo_.setTextDatum(textdatum_t::middle_center);
+  int sep = msg.indexOf(" · ");
+  lienzo_.setFont(&fArtista.vlw);
+  lienzo_.setTextColor(BLANCO);
+  lienzo_.drawString(recortar(sep < 0 ? msg : msg.substring(0, sep), 320), C, 250);
+  if (sep >= 0) {
+    lienzo_.setFont(&fChica.vlw);
+    lienzo_.setTextColor(GRIS);
+    lienzo_.drawString(recortar(msg.substring(sep + 3), 300), C, 292);
+  }
+}
+
+void Pantalla::vistaReproduciendo(const EstadoReproduccion& e, M5Canvas* img) {
+  if (!e.hayPista) {
+    vistaMensaje(e.mensaje.length() ? e.mensaje : String("Cargando…"));
+    return;
+  }
   const int lado = 200;
   int y = 62;
-  portada(e.actual, C - lado / 2, y, lado, !e.reproduciendo);
+  portada(e.actual, img, C - lado / 2, y, lado, !e.reproduciendo);
   y += lado + 30;
 
   lienzo_.setTextDatum(textdatum_t::middle_center);
@@ -179,7 +207,7 @@ int Pantalla::filaEn(Vista v, int16_t y, uint8_t n) const {
   return i < n ? i : -1;
 }
 
-void Pantalla::vistaCola(const EstadoReproduccion& e) {
+void Pantalla::vistaCola(const EstadoReproduccion& e, Reproductor& r) {
   lienzo_.setTextDatum(textdatum_t::middle_center);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(NARANJA);
@@ -188,8 +216,13 @@ void Pantalla::vistaCola(const EstadoReproduccion& e) {
   for (int i = 0; i < e.nCola; i++) {
     const Pista& p = e.cola[i];
     int y = 150 + i * 76;
-    lienzo_.fillSmoothRoundRect(88, y + 10, 52, 52, 8, p.c2);
-    lienzo_.fillSmoothRoundRect(98, y + 20, 32, 32, 6, p.c1);
+    M5Canvas* mini = r.miniatura(i);
+    if (mini) {
+      mini->pushSprite(&lienzo_, 88, y + 10);
+    } else {
+      lienzo_.fillSmoothRoundRect(88, y + 10, 52, 52, 8, p.c2);
+      lienzo_.fillSmoothRoundRect(98, y + 20, 32, 32, 6, p.c1);
+    }
     lienzo_.setTextDatum(textdatum_t::middle_left);
     lienzo_.setFont(&fLista.vlw);
     lienzo_.setTextColor(BLANCO);
@@ -206,7 +239,12 @@ void Pantalla::vistaDispositivos(const EstadoReproduccion& e) {
   lienzo_.setTextColor(AZUL);
   lienzo_.drawString("SONANDO EN", C, 115);
 
-  for (int i = 0; i < e.nDispositivos; i++) {
+  if (e.nDispositivos == 0) {
+    lienzo_.setFont(&fChica.vlw);
+    lienzo_.setTextColor(GRIS);
+    lienzo_.drawString("Buscando dispositivos…", C, C);
+  }
+  for (int i = 0; i < e.nDispositivos && i < 4; i++) {
     const Dispositivo& d = e.dispositivos[i];
     int y = 150 + i * 64 + 32;
     lienzo_.fillSmoothCircle(100, y, 7, d.activo ? AZUL : APAGADO);
@@ -268,20 +306,21 @@ void Pantalla::candado() {
   lienzo_.fillSmoothRoundRect(x - 13, yc + 5, 26, 19, 4, BLANCO);
 }
 
-void Pantalla::dibujar(const EstadoReproduccion& e, const EstadoUI& ui, uint32_t ahora) {
+void Pantalla::dibujar(Reproductor& r, const EstadoUI& ui, uint32_t ahora) {
+  const EstadoReproduccion& e = r.estado();
   lienzo_.fillScreen(NEGRO);
   bool volumen = ahora < ui.volumenHasta;
 
   switch (ui.vista) {
-    case Vista::Reproduciendo: vistaReproduciendo(e); break;
-    case Vista::Cola: vistaCola(e); break;
+    case Vista::Reproduciendo: vistaReproduciendo(e, r.portada()); break;
+    case Vista::Cola: vistaCola(e, r); break;
     case Vista::Dispositivos: vistaDispositivos(e); break;
   }
   if (volumen) capaVolumen(e);
 
   float f = 0;
   if (volumen) f = e.volumen / 100.0f;
-  else if (ui.vista == Vista::Reproduciendo && e.actual.duracionMs)
+  else if (ui.vista == Vista::Reproduciendo && e.hayPista && e.actual.duracionMs)
     f = (float)e.posMs / e.actual.duracionMs;
   anillo(f, volumen ? AZUL : NARANJA);
 

@@ -1,11 +1,17 @@
 #include "modelo.h"
 
 namespace {
+Pista pista(const char* t, const char* a, uint32_t d, uint32_t c1, uint32_t c2, uint32_t c3, int16_t cx) {
+  Pista p;
+  p.titulo = t; p.artista = a; p.duracionMs = d;
+  p.c1 = c1; p.c2 = c2; p.c3 = c3; p.cx = cx;
+  return p;
+}
 const Pista PISTAS[] = {
-    {"Luz de neón", "Los Satélites", 214000, 0x2B3A67, 0xFF8A3D, 0xF3E8D2, 120},
-    {"Marea alta", "Valeria Costa", 187000, 0x0F4C45, 0x9BE3C8, 0xF2C14E, 70},
-    {"Kilómetro cero", "Banda Norte", 245000, 0x5B1E2D, 0xF28C8C, 0xFCE4D6, 95},
-    {"Sin señal", "Orquesta Digital", 201000, 0x222222, 0x6EA8FF, 0xE0E0E0, 130},
+    pista("Luz de neón", "Los Satélites", 214000, 0x2B3A67, 0xFF8A3D, 0xF3E8D2, 120),
+    pista("Marea alta", "Valeria Costa", 187000, 0x0F4C45, 0x9BE3C8, 0xF2C14E, 70),
+    pista("Kilómetro cero", "Banda Norte", 245000, 0x5B1E2D, 0xF28C8C, 0xFCE4D6, 95),
+    pista("Sin señal", "Orquesta Digital", 201000, 0x222222, 0x6EA8FF, 0xE0E0E0, 130),
 };
 constexpr int N = sizeof(PISTAS) / sizeof(PISTAS[0]);
 const char* DISPOSITIVOS[] = {"Sonos Sala", "MacBook", "iPhone"};
@@ -27,6 +33,7 @@ void ReproductorDemo::iniciar() {
 
 void ReproductorDemo::cargar() {
   e_.actual = PISTAS[idx_];
+  e_.hayPista = true;
   e_.nCola = 3;
   for (int k = 0; k < 3; k++) e_.cola[k] = PISTAS[(idx_ + k + 1) % N];
   e_.meGusta = gustos_[idx_];

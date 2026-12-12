@@ -1,15 +1,20 @@
-// Tablero Spotify para M5Stack StopWatch — versión 1: interfaz con datos de prueba (sin red).
+// StopWatch Now Playing — tablero de música para el M5Stack StopWatch.
+// Si el reloj está configurado (herramientas/configurar.py) usa Spotify; si no, datos de prueba.
 #include <M5Unified.h>
 
+#include "src/ajustes.h"
 #include "src/config.h"
 #include "src/entrada.h"
 #include "src/modelo.h"
 #include "src/pantalla.h"
+#include "src/spotify.h"
 
 Pantalla pantalla;
 Entrada entrada;
 ReproductorDemo demo;
-Reproductor& rep = demo;
+ReproductorSpotify spotify;
+Reproductor* repPtr = &demo;
+#define rep (*repPtr)
 EstadoUI ui;
 
 uint32_t vibraHasta = 0;
@@ -30,6 +35,7 @@ void avisar(const String& t, uint32_t ms = 1100) {
 void cambiarVista(int d) {
   int v = (static_cast<int>(ui.vista) + d + NUM_VISTAS) % NUM_VISTAS;
   ui.vista = static_cast<Vista>(v);
+  if (ui.vista == Vista::Dispositivos) rep.pedirDispositivos();
   vibrar(20);
 }
 
@@ -105,13 +111,22 @@ void manejar(const EventoEntrada& ev) {
 void setup() {
   // El chip de energía necesita tiempo tras encender antes de alimentar la pantalla.
   // Sin esta espera M5GFX avisa "power_on stopped after board confirmation" y la pantalla queda negra.
+  Serial.setRxBufferSize(4096);  // el token de Spotify llega en una línea de ~300 caracteres
   Serial.begin(115200);
   delay(1500);
   auto cfg = M5.config();
   M5.begin(cfg);
   M5.Display.setBrightness(BRILLO);
   if (!pantalla.iniciar()) Serial.println("ERROR: no hay memoria para el lienzo");
+  ajustes.cargar();
+  if (ajustes.configurado()) {
+    repPtr = &spotify;
+    Serial.printf("Modo Spotify (%u redes guardadas)\n", ajustes.nRedes);
+  } else {
+    Serial.println("Modo demo: configura con herramientas/configurar.py");
+  }
   rep.iniciar();
+  if (!ajustes.configurado()) avisar("Modo demo · sin configurar", 3000);
   Serial.printf("Pantalla %dx%d, rotacion %d\n", M5.Display.width(), M5.Display.height(), M5.Display.getRotation());
 }
 
@@ -119,11 +134,18 @@ void loop() {
   M5.update();
   uint32_t ahora = millis();
 
+  if (ajustes.atenderSerie()) {  // configuración por USB terminada
+    delay(200);
+    ESP.restart();
+  }
+
   ColaEventos cola;
   entrada.actualizar(cola);
   for (uint8_t i = 0; i < cola.n; i++) manejar(cola.items[i]);
 
   rep.actualizar(ahora);
+  String aviso = rep.tomarAviso();
+  if (aviso.length()) avisar(aviso, 1800);
 
   if (vibraHasta && ahora >= vibraHasta) {
     M5.Power.setVibration(0);
@@ -133,7 +155,7 @@ void loop() {
   // Redibujar al haber cambios, mientras hay capas temporales o el dedo está encima, y 4 veces por segundo para el progreso
   bool animando = ahora < ui.volumenHasta + 50 || ahora < ui.avisoHasta + 50 || entrada.dedoEnPantalla();
   if (sucio || (animando && ahora - ultimoDibujo >= 33) || ahora - ultimoDibujo >= 250) {
-    pantalla.dibujar(rep.estado(), ui, ahora);
+    pantalla.dibujar(rep, ui, ahora);
     ultimoDibujo = ahora;
     sucio = false;
   }

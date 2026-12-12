@@ -1,39 +1,48 @@
 // Estado de la reproducción y la interfaz que lo alimenta.
-// Hoy: ReproductorDemo (datos de prueba). Después: ReproductorSpotify con la misma interfaz.
+// ReproductorDemo: datos de prueba. ReproductorSpotify (spotify.h): Spotify Web API.
 #pragma once
 #include <Arduino.h>
+
+namespace m5gfx { class M5Canvas; }
+using M5Canvas = m5gfx::M5Canvas;
 
 struct Pista {
   String titulo;
   String artista;
   uint32_t duracionMs = 0;
-  // Portada de prueba (dibujada); con Spotify será una imagen JPEG.
-  uint32_t c1 = 0, c2 = 0, c3 = 0;
+  String uri;        // spotify:track:...
+  String imagenUrl;  // portada (Spotify)
+  int16_t imagenAncho = 0;  // ancho original en px
+  // Portada dibujada (demo o sin imagen todavía)
+  uint32_t c1 = 0x2A2A2A, c2 = 0x444444, c3 = 0x666666;
   int16_t cx = 95;
 };
 
 struct Dispositivo {
+  String id;
   String nombre;
   bool activo = false;
 };
 
 struct EstadoReproduccion {
   Pista actual;
+  bool hayPista = false;
   Pista cola[3];
   uint8_t nCola = 0;
-  Dispositivo dispositivos[5];
+  Dispositivo dispositivos[6];
   uint8_t nDispositivos = 0;
   bool reproduciendo = false;
   uint32_t posMs = 0;  // posición en la canción
   int volumen = 0;     // 0..100
   bool meGusta = false;
+  String mensaje;      // estado de conexión cuando no hay pista ("Conectando…")
 };
 
 class Reproductor {
  public:
   virtual ~Reproductor() {}
   virtual void iniciar() = 0;
-  virtual void actualizar(uint32_t ahora) = 0;  // avanza tiempo / consulta servidor
+  virtual void actualizar(uint32_t ahora) = 0;  // avanza tiempo / recoge datos de la red
   virtual const EstadoReproduccion& estado() const = 0;
   virtual void playPausa() = 0;
   virtual void siguiente() = 0;
@@ -42,6 +51,12 @@ class Reproductor {
   virtual void alternarMeGusta() = 0;
   virtual void reproducirDeCola(uint8_t i) = 0;
   virtual void elegirDispositivo(uint8_t i) = 0;
+  virtual void pedirDispositivos() {}
+  // Imágenes ya decodificadas (nullptr si no hay): portada grande y miniaturas de la cola
+  virtual M5Canvas* portada() { return nullptr; }
+  virtual M5Canvas* miniatura(uint8_t i) { return nullptr; }
+  // Aviso que la UI debe mostrar una vez (errores, p. ej. "Volumen no disponible")
+  virtual String tomarAviso() { return ""; }
 };
 
 class ReproductorDemo : public Reproductor {

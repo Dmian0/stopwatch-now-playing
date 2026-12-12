@@ -14,3 +14,6 @@ secretos.h
 
 # Sistema
 .DS_Store
+
+# Python
+__pycache__/

@@ -2,7 +2,7 @@
 
 Convierte el **M5Stack StopWatch** (ESP32-S3, pantalla AMOLED redonda táctil) en un mini tablero de música: portada, canción, artista y progreso, controlado con gestos, una rueda de volumen y los dos botones del reloj. Funciona con Spotify.
 
-> **Estado (v0.1, en desarrollo):** la interfaz completa ya funciona en el reloj con canciones de prueba. La conexión con Spotify es el siguiente paso.
+> **Estado (en desarrollo):** funciona con Spotify (canción, portada, cola, me gusta, play/pausa, siguiente/anterior, cambiar dispositivo). Pendiente: control de bocinas Sonos (Spotify las bloquea para la API) y configuración desde el celular. Sin configurar, el reloj arranca en modo demo.
 
 Proyecto independiente: no está afiliado ni respaldado por Spotify ni por M5Stack.
 
@@ -33,7 +33,7 @@ Cada acción confirma con una vibración corta.
 
 - Un **M5Stack StopWatch** (SKU C152) y un cable USB-C **de datos**
 - Una computadora (las instrucciones son para macOS; en Linux o Windows es lo mismo con `arduino-cli`)
-- Para la parte de Spotify (próximamente): cuenta **Premium**, necesaria para que la API controle la reproducción
+- Cuenta de Spotify **Premium** (la API solo controla la reproducción con Premium)
 
 ## Instalación paso a paso
 
@@ -77,7 +77,17 @@ Para restaurarlo: `$ESPTOOL --port /dev/cu.usbmodem* write-flash 0 respaldo_fabr
 herramientas/subir.sh
 ```
 
-**6. Da un clic al botón de encendido** para que arranque. La pantalla aparece a los ~1.5 s.
+**6. Da un clic al botón de encendido** para que arranque. La pantalla aparece a los ~1.5 s. Sin configurar, verás el modo demo.
+
+**7. Crea tu app de Spotify:** en el [Developer Dashboard](https://developer.spotify.com/dashboard) haz clic en *Create app* y pon un nombre, una descripción y el Redirect URI `http://127.0.0.1:8888/callback`. Guarda la app y copia su **Client ID**. El Client Secret no se usa.
+
+**8. Configura el reloj** (con el reloj encendido y conectado por USB):
+
+```sh
+python3 herramientas/configurar.py
+```
+
+El script te pide tus redes WiFi, abre el navegador para que inicies sesión en Spotify y guarda todo **en la memoria del reloj**. Nada queda en archivos del proyecto. Opciones: `--solo-wifi` y `--solo-spotify`.
 
 ## Estructura
 
@@ -113,12 +123,14 @@ pruebas/
 - El pin trasero `BAT` venía mal rotulado en la v1.0 (en realidad es entrada de 5 V): no conectes nada ahí.
 - `esptool` con stub se cuelga al **leer** la flash cerca de 0x210000; para leer usa `--no-stub`.
 
-## Spotify (próximamente)
+## Cómo funciona la conexión con Spotify
 
-- El reloj hablará directo con la Web API de Spotify por WiFi, sin depender de que tu computadora esté encendida.
-- El inicio de sesión (Authorization Code con PKCE) se hará una sola vez con un script en tu computadora, que guarda el token en el reloj por USB.
-- Cada quien crea su propia app en el [Spotify Developer Dashboard](https://developer.spotify.com/dashboard): nombre, descripción y Redirect URI `http://127.0.0.1:8888/callback`. Las apps nuevas entran en el **tier Personal** (antes "modo desarrollo"; uso personal y no comercial): como máximo 5 usuarios, y el dueño necesita Premium.
-- Verificado con la [guía de migración de febrero de 2026](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) y el [changelog de diciembre de 2026](https://developer.spotify.com/documentation/web-api/references/changes/december-2026): siguen disponibles en el tier Personal los endpoints de `/me/player` (play, pausa, siguiente, anterior, volumen, cola, dispositivos, transferir) y `PUT /me/library` para "Me gusta".
+- El reloj habla directo con la Web API de Spotify por WiFi, sin depender de una computadora. Valida los certificados con el paquete de autoridades raíz (`reloj/src/certificados.h`, se regenera con `herramientas/hacer_certificados.sh`).
+- El inicio de sesión es Authorization Code con PKCE, sin Client Secret. El reloj guarda el token de renovación en su memoria (NVS) y lo renueva solo.
+- La red corre en una tarea aparte (núcleo 0): las acciones se ven al instante en pantalla y se envían en segundo plano.
+- Cada quien usa su propia app de Spotify. Las apps nuevas están en el **tier Personal** (antes "modo desarrollo"; uso personal, no comercial): como máximo 5 usuarios, y el dueño necesita Premium.
+- Endpoints: `/me/player` (estado, play, pausa, siguiente, anterior, volumen, transferir), `/me/player/queue`, `/me/player/devices`, `/me/library` (me gusta). Verificado con la [guía de migración de febrero de 2026](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) y el [changelog de diciembre de 2026](https://developer.spotify.com/documentation/web-api/references/changes/december-2026).
+- **Limitaciones conocidas:** el iPhone no acepta cambios de volumen por la API. Con bocinas Sonos, Spotify rechaza las órdenes (HTTP 403); en investigación.
 
 ## Licencia
 

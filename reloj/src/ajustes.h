@@ -1,0 +1,34 @@
+// Configuración guardada en la memoria del reloj (NVS): redes WiFi, Client ID y token de Spotify.
+// Se escribe por USB con herramientas/configurar.py; nunca vive en el código ni en el repositorio.
+#pragma once
+#include <Arduino.h>
+
+struct RedGuardada {
+  String nombre;
+  String clave;
+};
+
+class Ajustes {
+ public:
+  static constexpr uint8_t MAX_REDES = 5;
+
+  void cargar();
+  bool configurado() const { return clientId.length() && refreshToken.length() && nRedes; }
+  void guardarRefreshToken(const String& t);  // Spotify puede rotarlo al renovar
+
+  // Atiende líneas "CFG ..." que llegan por el puerto serie. Devuelve true si pidió reiniciar.
+  bool atenderSerie();
+
+  RedGuardada redes[MAX_REDES];
+  uint8_t nRedes = 0;
+  String clientId;
+  String refreshToken;
+
+ private:
+  void guardarRedes();
+  void procesar(const String& linea);
+  String linea_;
+  bool reiniciar_ = false;
+};
+
+extern Ajustes ajustes;
