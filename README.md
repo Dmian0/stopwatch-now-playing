@@ -117,8 +117,8 @@ pruebas/
 
 - El reloj hablará directo con la Web API de Spotify por WiFi, sin depender de que tu computadora esté encendida.
 - El inicio de sesión (Authorization Code con PKCE) se hará una sola vez con un script en tu computadora, que guarda el token en el reloj por USB.
-- Cada quien crea su propia app en el [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). En modo desarrollo cada app admite como máximo 5 usuarios y el dueño necesita Premium.
-- Verificado con la [guía de migración de febrero de 2026](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide): siguen disponibles en modo desarrollo los endpoints de `/me/player` (play, pausa, siguiente, anterior, volumen, cola, dispositivos, transferir) y `PUT /me/library` para "Me gusta".
+- Cada quien crea su propia app en el [Spotify Developer Dashboard](https://developer.spotify.com/dashboard): nombre, descripción y Redirect URI `http://127.0.0.1:8888/callback`. Las apps nuevas entran en el **tier Personal** (antes "modo desarrollo"; uso personal y no comercial): como máximo 5 usuarios, y el dueño necesita Premium.
+- Verificado con la [guía de migración de febrero de 2026](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) y el [changelog de diciembre de 2026](https://developer.spotify.com/documentation/web-api/references/changes/december-2026): siguen disponibles en el tier Personal los endpoints de `/me/player` (play, pausa, siguiente, anterior, volumen, cola, dispositivos, transferir) y `PUT /me/library` para "Me gusta".
 
 ## Licencia
 
