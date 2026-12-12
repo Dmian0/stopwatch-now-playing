@@ -1,0 +1,16 @@
+# Compilados
+build/
+*.bin
+*.elf
+*.map
+
+# Respaldo del firmware de fábrica: contiene datos del aparato (no publicar)
+respaldo_fabrica/
+
+# Secretos (WiFi, tokens de Spotify) — nunca al repo
+secretos.h
+**/secretos.h
+.env
+
+# Sistema
+.DS_Store

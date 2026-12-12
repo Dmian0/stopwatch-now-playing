@@ -1,0 +1,295 @@
+#include "pantalla.h"
+
+#include "fuentes/fuentes.h"
+
+namespace {
+constexpr int W = 468, C = 234;  // la pantalla reporta 468x468
+
+// Colores (RGB888; la librería los convierte)
+constexpr uint32_t NEGRO = 0x000000;
+constexpr uint32_t BLANCO = 0xF2F2F2;
+constexpr uint32_t GRIS = 0xA9A9A9;
+constexpr uint32_t GRIS_OSCURO = 0x8A8A8A;
+constexpr uint32_t PISTA_ANILLO = 0x222222;
+constexpr uint32_t NARANJA = 0xFF8A3D;
+constexpr uint32_t AZUL = 0x6EA8FF;
+constexpr uint32_t APAGADO = 0x444444;
+
+// Fuente VLW cargada desde un arreglo en flash
+struct Fuente {
+  lgfx::PointerWrapper datos;
+  lgfx::VLWfont vlw;
+  void cargar(const uint8_t* a) {
+    datos.set(a);
+    vlw.loadFont(&datos);
+  }
+};
+Fuente fTitulo, fArtista, fChica, fEtiqueta, fLista, fNumero;
+
+// Anillo con bordes suavizados: se precalcula qué píxeles toca, cuánto cubre cada uno
+// y en qué ángulo está (0 = arriba, en sentido horario).
+constexpr float ANILLO_R = 225.0f, ANILLO_MEDIO = 4.0f;
+struct PixelAnillo { uint16_t x, y; uint16_t ang; uint8_t cob; };
+PixelAnillo* anilloPx = nullptr;
+uint32_t anilloN = 0;
+
+void prepararAnillo() {
+  const float rMin = ANILLO_R - ANILLO_MEDIO - 1, rMax = ANILLO_R + ANILLO_MEDIO + 1;
+  uint32_t n = 0;
+  for (int pasada = 0; pasada < 2; pasada++) {
+    n = 0;
+    for (int y = 0; y < W; y++) {
+      for (int x = 0; x < W; x++) {
+        float dx = x - C, dy = y - C, d = sqrtf(dx * dx + dy * dy);
+        if (d < rMin || d > rMax) continue;
+        float cob = ANILLO_MEDIO + 0.5f - fabsf(d - ANILLO_R);
+        if (cob <= 0) continue;
+        if (pasada == 1) {
+          float a = atan2f(dx, -dy);  // 0 arriba, horario
+          if (a < 0) a += 2 * M_PI;
+          anilloPx[n] = {(uint16_t)x, (uint16_t)y, (uint16_t)(a / (2 * M_PI) * 65535), (uint8_t)(fminf(cob, 1) * 255)};
+        }
+        n++;
+      }
+    }
+    if (pasada == 0) anilloPx = (PixelAnillo*)heap_caps_malloc(n * sizeof(PixelAnillo), MALLOC_CAP_SPIRAM);
+    if (!anilloPx) return;
+  }
+  anilloN = n;
+}
+
+inline uint32_t escalar(uint32_t c, uint8_t k) {
+  return (((c >> 16 & 0xFF) * k / 255) << 16) | (((c >> 8 & 0xFF) * k / 255) << 8) | ((c & 0xFF) * k / 255);
+}
+}  // namespace
+
+bool Pantalla::iniciar() {
+  fTitulo.cargar(fuente_titulo);
+  fArtista.cargar(fuente_artista);
+  fChica.cargar(fuente_chica);
+  fEtiqueta.cargar(fuente_etiqueta);
+  fLista.cargar(fuente_lista);
+  fNumero.cargar(fuente_numero);
+
+  prepararAnillo();
+
+  lienzo_.setPsram(true);
+  lienzo_.setColorDepth(16);
+  return lienzo_.createSprite(W, W) != nullptr;
+}
+
+String Pantalla::recortar(const String& s, int anchoMax) {
+  if (lienzo_.textWidth(s) <= anchoMax) return s;
+  String r = s;
+  const String puntos = "…";
+  while (r.length() > 0 && lienzo_.textWidth(r + puntos) > anchoMax) {
+    // quitar el último carácter UTF-8 completo
+    int i = r.length() - 1;
+    while (i > 0 && (static_cast<uint8_t>(r[i]) & 0xC0) == 0x80) i--;
+    r.remove(i);
+  }
+  r.trim();
+  return r + puntos;
+}
+
+void Pantalla::anillo(float f, uint32_t color) {
+  if (f < 0) f = 0;
+  if (f > 1) f = 1;
+  uint32_t fin = (uint32_t)(f * 65535);
+  for (uint32_t i = 0; i < anilloN; i++) {
+    const PixelAnillo& p = anilloPx[i];
+    lienzo_.drawPixel(p.x, p.y, escalar(p.ang <= fin && f > 0 ? color : PISTA_ANILLO, p.cob));
+  }
+  if (f <= 0) return;
+  // puntas redondeadas y suavizadas
+  float a = f * 2 * M_PI;
+  lienzo_.fillSmoothCircle(C, C - (int)ANILLO_R, (int)ANILLO_MEDIO, color);
+  lienzo_.fillSmoothCircle(C + ANILLO_R * sinf(a), C - ANILLO_R * cosf(a), (int)ANILLO_MEDIO, color);
+}
+
+void Pantalla::puntosVista(Vista v) {
+  for (int i = 0; i < NUM_VISTAS; i++) {
+    int y = C + (i - 1) * 18;
+    lienzo_.fillSmoothCircle(30, y, 4, i == static_cast<int>(v) ? BLANCO : APAGADO);
+  }
+}
+
+void Pantalla::corazon(int x, int y, int r, uint32_t color) {
+  int rc = r / 2 + 1;
+  lienzo_.fillSmoothCircle(x - r / 2, y - r / 3, rc, color);
+  lienzo_.fillSmoothCircle(x + r / 2, y - r / 3, rc, color);
+  lienzo_.fillTriangle(x - r - 1, y - r / 6, x + r + 1, y - r / 6, x, y + r, color);
+  lienzo_.drawWideLine(x - r - 1, y - r / 6, x, y + r, 0.6f, color);
+  lienzo_.drawWideLine(x + r + 1, y - r / 6, x, y + r, 0.6f, color);
+}
+
+void Pantalla::portada(const Pista& p, int x, int y, int lado, bool pausada) {
+  float k = lado / 190.0f;  // mismas proporciones que la vista previa
+  lienzo_.fillSmoothRoundRect(x, y, lado, lado, 18, p.c1);
+  lienzo_.fillSmoothCircle(x + p.cx * k, y + 70 * k, 58 * k, p.c2);
+  lienzo_.fillSmoothRoundRect(x + 20 * k, y + 118 * k, 150 * k, 40 * k, 20 * k, p.c3);
+  if (pausada) {
+    lienzo_.fillRectAlpha(x, y, lado, lado, 140, NEGRO);
+    int bw = lado / 12, bh = lado / 3, cx = x + lado / 2, cy = y + lado / 2;
+    lienzo_.fillSmoothRoundRect(cx - bw * 2, cy - bh / 2, bw, bh, 3, BLANCO);
+    lienzo_.fillSmoothRoundRect(cx + bw, cy - bh / 2, bw, bh, 3, BLANCO);
+  }
+}
+
+static String mmss(uint32_t ms) {
+  uint32_t s = ms / 1000;
+  char b[12];
+  snprintf(b, sizeof(b), "%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
+  return b;
+}
+
+void Pantalla::vistaReproduciendo(const EstadoReproduccion& e) {
+  const int lado = 200;
+  int y = 62;
+  portada(e.actual, C - lado / 2, y, lado, !e.reproduciendo);
+  y += lado + 30;
+
+  lienzo_.setTextDatum(textdatum_t::middle_center);
+  lienzo_.setFont(&fTitulo.vlw);
+  lienzo_.setTextColor(BLANCO);
+  lienzo_.drawString(recortar(e.actual.titulo, 330), C, y);
+  y += 40;
+
+  lienzo_.setFont(&fArtista.vlw);
+  lienzo_.setTextColor(GRIS);
+  lienzo_.drawString(recortar(e.actual.artista, 320), C, y);
+  y += 40;
+
+  lienzo_.setFont(&fChica.vlw);
+  lienzo_.setTextColor(GRIS_OSCURO);
+  String t = mmss(e.posMs) + "  ·  " + mmss(e.actual.duracionMs);
+  if (e.meGusta) {
+    int w = lienzo_.textWidth(t);
+    lienzo_.drawString(t, C - 14, y);
+    corazon(C - 14 + w / 2 + 20, y, 9, NARANJA);
+  } else {
+    lienzo_.drawString(t, C, y);
+  }
+}
+
+int Pantalla::filaEn(Vista v, int16_t y, uint8_t n) const {
+  const int y0 = 150, alto = (v == Vista::Cola) ? 76 : 64;
+  if (y < y0) return -1;
+  int i = (y - y0) / alto;
+  return i < n ? i : -1;
+}
+
+void Pantalla::vistaCola(const EstadoReproduccion& e) {
+  lienzo_.setTextDatum(textdatum_t::middle_center);
+  lienzo_.setFont(&fEtiqueta.vlw);
+  lienzo_.setTextColor(NARANJA);
+  lienzo_.drawString("A CONTINUACIÓN", C, 115);
+
+  for (int i = 0; i < e.nCola; i++) {
+    const Pista& p = e.cola[i];
+    int y = 150 + i * 76;
+    lienzo_.fillSmoothRoundRect(88, y + 10, 52, 52, 8, p.c2);
+    lienzo_.fillSmoothRoundRect(98, y + 20, 32, 32, 6, p.c1);
+    lienzo_.setTextDatum(textdatum_t::middle_left);
+    lienzo_.setFont(&fLista.vlw);
+    lienzo_.setTextColor(BLANCO);
+    lienzo_.drawString(recortar(p.titulo, 230), 156, y + 25);
+    lienzo_.setFont(&fChica.vlw);
+    lienzo_.setTextColor(GRIS);
+    lienzo_.drawString(recortar(p.artista, 230), 156, y + 52);
+  }
+}
+
+void Pantalla::vistaDispositivos(const EstadoReproduccion& e) {
+  lienzo_.setTextDatum(textdatum_t::middle_center);
+  lienzo_.setFont(&fEtiqueta.vlw);
+  lienzo_.setTextColor(AZUL);
+  lienzo_.drawString("SONANDO EN", C, 115);
+
+  for (int i = 0; i < e.nDispositivos; i++) {
+    const Dispositivo& d = e.dispositivos[i];
+    int y = 150 + i * 64 + 32;
+    lienzo_.fillSmoothCircle(100, y, 7, d.activo ? AZUL : APAGADO);
+    lienzo_.setTextDatum(textdatum_t::middle_left);
+    lienzo_.setFont(&fLista.vlw);
+    lienzo_.setTextColor(BLANCO);
+    lienzo_.drawString(recortar(d.nombre, 180), 122, y);
+    if (d.activo) {
+      lienzo_.setTextDatum(textdatum_t::middle_right);
+      lienzo_.setFont(&fEtiqueta.vlw);
+      lienzo_.setTextColor(AZUL);
+      lienzo_.drawString("ACTIVO", 385, y);
+    }
+  }
+}
+
+void Pantalla::capaVolumen(const EstadoReproduccion& e) {
+  lienzo_.fillRectAlpha(0, 0, W, W, 210, NEGRO);
+  lienzo_.setTextDatum(textdatum_t::middle_center);
+  lienzo_.setFont(&fEtiqueta.vlw);
+  lienzo_.setTextColor(GRIS);
+  lienzo_.drawString("VOLUMEN", C, 140);
+  lienzo_.setFont(&fNumero.vlw);
+  lienzo_.setTextColor(AZUL);
+  lienzo_.drawString(String(e.volumen), C, C);
+  for (int i = 0; i < e.nDispositivos; i++) {
+    if (!e.dispositivos[i].activo) continue;
+    lienzo_.setFont(&fChica.vlw);
+    lienzo_.setTextColor(GRIS);
+    lienzo_.drawString(recortar(e.dispositivos[i].nombre, 260), C, 330);
+  }
+}
+
+void Pantalla::avisoAbajo(const String& txt) {
+  lienzo_.setFont(&fChica.vlw);
+  int w = lienzo_.textWidth(txt) + 36;
+  if (w > 330) w = 330;
+  int h = 42, y = 372;
+  lienzo_.fillSmoothRoundRect(C - w / 2, y - h / 2, w, h, h / 2, BLANCO);
+  lienzo_.setTextDatum(textdatum_t::middle_center);
+  lienzo_.setTextColor(0x111111);
+  lienzo_.drawString(recortar(txt, w - 30), C, y);
+}
+
+void Pantalla::candado() {
+  // asa: media circunferencia hecha con segmentos gruesos suavizados
+  const int x = C, yc = 34;
+  const float r = 8.0f, grosor = 1.8f;
+  float px = x - r, py = yc;
+  for (int i = 1; i <= 12; i++) {
+    float a = M_PI + M_PI * i / 12;  // de izquierda a derecha por arriba
+    float nx = x + r * cosf(a), ny = yc + r * sinf(a);
+    lienzo_.drawWideLine(px, py, nx, ny, grosor, BLANCO);
+    px = nx; py = ny;
+  }
+  lienzo_.drawWideLine(x - r, yc, x - r, yc + 6, grosor, BLANCO);
+  lienzo_.drawWideLine(x + r, yc, x + r, yc + 6, grosor, BLANCO);
+  // cuerpo
+  lienzo_.fillSmoothRoundRect(x - 13, yc + 5, 26, 19, 4, BLANCO);
+}
+
+void Pantalla::dibujar(const EstadoReproduccion& e, const EstadoUI& ui, uint32_t ahora) {
+  lienzo_.fillScreen(NEGRO);
+  bool volumen = ahora < ui.volumenHasta;
+
+  switch (ui.vista) {
+    case Vista::Reproduciendo: vistaReproduciendo(e); break;
+    case Vista::Cola: vistaCola(e); break;
+    case Vista::Dispositivos: vistaDispositivos(e); break;
+  }
+  if (volumen) capaVolumen(e);
+
+  float f = 0;
+  if (volumen) f = e.volumen / 100.0f;
+  else if (ui.vista == Vista::Reproduciendo && e.actual.duracionMs)
+    f = (float)e.posMs / e.actual.duracionMs;
+  anillo(f, volumen ? AZUL : NARANJA);
+
+  puntosVista(ui.vista);
+  if (ui.bloqueado) candado();
+  if (ahora < ui.avisoHasta) avisoAbajo(ui.aviso);
+
+  M5.Display.waitDisplay();  // no pisar el envío anterior
+  lienzo_.pushSprite(0, 0);
+  M5.Display.display();      // esta pantalla usa memoria intermedia: hay que mandarla
+}

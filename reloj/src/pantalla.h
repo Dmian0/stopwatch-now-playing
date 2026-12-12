@@ -1,0 +1,39 @@
+// Dibuja las vistas en un lienzo en PSRAM y lo manda a la pantalla.
+#pragma once
+#include <M5Unified.h>
+
+#include "modelo.h"
+
+enum class Vista : uint8_t { Reproduciendo = 0, Cola = 1, Dispositivos = 2 };
+constexpr uint8_t NUM_VISTAS = 3;
+
+struct EstadoUI {
+  Vista vista = Vista::Reproduciendo;
+  bool bloqueado = false;
+  uint32_t volumenHasta = 0;  // millis hasta los que se muestra el volumen
+  String aviso;
+  uint32_t avisoHasta = 0;
+};
+
+class Pantalla {
+ public:
+  bool iniciar();
+  void dibujar(const EstadoReproduccion& e, const EstadoUI& ui, uint32_t ahora);
+  // Fila tocada en las vistas de lista (-1 si ninguna)
+  int filaEn(Vista v, int16_t y, uint8_t nFilas) const;
+
+ private:
+  void anillo(float fraccion, uint32_t color);
+  void puntosVista(Vista v);
+  void vistaReproduciendo(const EstadoReproduccion& e);
+  void vistaCola(const EstadoReproduccion& e);
+  void vistaDispositivos(const EstadoReproduccion& e);
+  void capaVolumen(const EstadoReproduccion& e);
+  void avisoAbajo(const String& txt);
+  void candado();
+  void portada(const Pista& p, int x, int y, int lado, bool pausada);
+  void corazon(int x, int y, int r, uint32_t color);
+  String recortar(const String& s, int anchoMax);
+
+  M5Canvas lienzo_{&M5.Display};
+};
