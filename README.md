@@ -168,6 +168,21 @@ Useful if you write your own firmware for the StopWatch:
 - The back `BAT` pin was mislabeled on v1.0 (it is actually a 5 V input).
 - `esptool` with stub hangs reading flash near 0x210000; use `--no-stub`.
 
+## Similar projects
+
+Other takes on Spotify for the StopWatch and similar devices, worth a look:
+
+- [pulsedial](https://github.com/aigamoid/pulsedial): Spotify remote for the StopWatch (ESP-IDF), album art,
+  volume and like, QR setup from the phone.
+- [m5stack-stopwatch-spotify-app](https://github.com/garaemon/m5stack-stopwatch-spotify-app): full-screen album
+  art player for the StopWatch.
+- [skfallin/StopWatch](https://github.com/skfallin/StopWatch): full custom StopWatch firmware with Home
+  Assistant, an iOS companion and optional Spotify control.
+- [knobby](https://github.com/quadule/knobby): Spotify remote with a physical knob for LilyGO boards.
+
+What this one adds: local Sonos control (including playing playlists on the Sonos), your playlists, the queue,
+switching devices, the edge volume wheel and a one-line install for AI agents.
+
 ## Contributing
 
 - [CLAUDE.md](CLAUDE.md): how to work on the project (for people and AI agents): workflow, rules, known traps.
