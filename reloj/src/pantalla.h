@@ -33,6 +33,13 @@ class Pantalla {
   void superponerAviso(const String& txt) { avisoAbajo(txt); }
   void enviar();
   bool tocaBotonDemo(int16_t x, int16_t y) const { return abs(x - 234) < 90 && abs(y - 388) < 34; }
+  // Pantalla de opciones: 0 = solo WiFi, 1 = configurar todo, 2 = regresar, -1 = ninguna
+  int botonOpcion(int16_t x, int16_t y) const {
+    if (abs(x - 234) > 155) return -1;
+    for (int i = 0; i < 3; i++)
+      if (abs(y - (196 + i * 70)) < 30) return i;
+    return -1;
+  }
   // Fila tocada en las vistas de lista (-1 si ninguna)
   int filaEn(Vista v, int16_t y, uint8_t nFilas, uint8_t desplazamiento = 0) const;
 

@@ -1,4 +1,5 @@
 // Modo configuración desde el celular, sin computadora:
+//  0. Si el reloj ya estaba configurado, primero ofrece: cambiar solo el WiFi, configurar todo o regresar.
 //  1. El reloj crea su propia red WiFi (con contraseña aleatoria) y muestra un QR para unirse.
 //  2. El celular abre la página del reloj (portal cautivo): red WiFi de casa, contraseña y Client ID.
 //  3. El reloj se conecta a la red de casa y muestra otro QR con su dirección.
@@ -7,7 +8,7 @@
 #pragma once
 #include <Arduino.h>
 
-enum class PasoConfig : uint8_t { RedReloj, Conectando, ErrorWifi, Login, Listo };
+enum class PasoConfig : uint8_t { Opciones, RedReloj, Conectando, ErrorWifi, Login, Listo };
 
 struct EstadoConfig {
   PasoConfig paso = PasoConfig::RedReloj;
@@ -16,15 +17,19 @@ struct EstadoConfig {
   String redCasa;     // red elegida por la persona
   String urlReloj;    // http://<ip>/ en la red de casa
   String error;
+  bool soloWifi = false;  // "Cambiar solo el WiFi": conserva la sesión de Spotify
 };
 
 class Configuracion {
  public:
   void iniciar();
+  // Desde la pantalla de opciones: arranca la red del reloj y el portal
+  void elegir(bool soloWifi);
   void actualizar();  // llamar seguido desde loop()
   const EstadoConfig& estado() const { return e_; }
 
  private:
+  void iniciarPortal();
   void iniciarRedReloj();
   void escanear();
   void paginaInicio();

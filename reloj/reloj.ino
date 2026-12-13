@@ -93,7 +93,21 @@ void manejar(const EventoEntrada& ev) {
   uint32_t ahora = millis();
   Serial.printf("evento %d x=%d y=%d pasos=%d\n", (int)ev.tipo, ev.x, ev.y, ev.pasos);
 
-  if (modo == Modo::Config) {  // en configuración solo cuenta el botón "Ver demo"
+  if (modo == Modo::Config) {  // en configuración solo cuentan los botones de la pantalla
+    if (ev.tipo == Evento::Toque && config.estado().paso == PasoConfig::Opciones) {
+      int op = pantalla.botonOpcion(ev.x, ev.y);
+      if (op == 0 || op == 1) {
+        vibrar();
+        config.elegir(op == 0);  // 0: solo WiFi, 1: todo
+      } else if (op == 2) {      // Regresar: salir sin cambiar nada
+        vibrar();
+        ajustes.marcarConfiguracion(false);
+        delay(150);
+        ESP.restart();
+      }
+      sucio = true;
+      return;
+    }
     if (ev.tipo == Evento::Toque && config.estado().paso == PasoConfig::RedReloj && pantalla.tocaBotonDemo(ev.x, ev.y)) {
       modo = Modo::Demo;
       repPtr = &demo;

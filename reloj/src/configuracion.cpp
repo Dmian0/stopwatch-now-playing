@@ -100,6 +100,19 @@ String pagina(const String& titulo, const String& cuerpo) {
 }  // namespace
 
 void Configuracion::iniciar() {
+  if (ajustes.configurado()) {
+    e_.paso = PasoConfig::Opciones;  // ya configurado: primero preguntar qué quiere cambiar
+    return;
+  }
+  iniciarPortal();
+}
+
+void Configuracion::elegir(bool soloWifi) {
+  e_.soloWifi = soloWifi;
+  iniciarPortal();
+}
+
+void Configuracion::iniciarPortal() {
   WiFi.mode(WIFI_AP_STA);
   WiFi.setSleep(false);
   escanear();
@@ -168,8 +181,23 @@ void Configuracion::paginaInicio() {
     return;
   }
   String clienteActual = escaparHtml(ajustes.clientId);
+  String campoCliente =
+      e_.soloWifi
+          ? String("")
+          : "<div><label for='cliente'>Client ID de tu app de Spotify</label>"
+            "<input type='text' id='cliente' name='cliente' autocomplete='off' autocapitalize='off' value='" +
+                clienteActual +
+                "' placeholder='32 letras y números'></div>"
+                "<div class='ayuda'><b>¿Dónde lo encuentro?</b>"
+                "<span>Entra a developer.spotify.com con tu cuenta, abre la app que creaste y copia el <b>Client "
+                "ID</b>.</span>"
+                "<span>¿Aún no tienes app? Toca <b>Create app</b>: ponle un nombre y una descripción. Se ve "
+                "así:</span>"
+                "<span class='ej'>a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6</span></div>";
   String cuerpo =
-      "<h1>Conecta tu reloj a internet</h1>"
+      String(e_.soloWifi ? "<h1>Cambia la red WiFi</h1><p style='margin:0;color:#bdbdbd'>Tu sesión de Spotify se "
+                           "queda igual.</p>"
+                         : "<h1>Conecta tu reloj a internet</h1>") +
       "<form method='post' action='/guardar' style='display:flex;flex-direction:column;gap:16px'>"
       "<div><span class='lab'>Elige tu red WiFi</span>" +
       redesVistas_ +
@@ -177,16 +205,8 @@ void Configuracion::paginaInicio() {
       "<a href='/redes' style='color:#FF8A3D;font-size:14px'>Buscar redes otra vez</a></div>"
       "<div><label for='clave'>Contraseña de la red</label>"
       "<input type='password' id='clave' name='clave' placeholder='Si es la misma red de antes, puedes dejarla vacía'>"
-      "</div>"
-      "<div><label for='cliente'>Client ID de tu app de Spotify</label>"
-      "<input type='text' id='cliente' name='cliente' autocomplete='off' autocapitalize='off' value='" +
-      clienteActual +
-      "' placeholder='32 letras y números'></div>"
-      "<div class='ayuda'><b>¿Dónde lo encuentro?</b>"
-      "<span>Entra a developer.spotify.com con tu cuenta, abre la app que creaste y copia el <b>Client "
-      "ID</b>.</span>"
-      "<span>¿Aún no tienes app? Toca <b>Create app</b>: ponle un nombre y una descripción. Se ve así:</span>"
-      "<span class='ej'>a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6</span></div>"
+      "</div>" +
+      campoCliente +
       "<button class='btn' type='submit'>Guardar y conectar</button></form>"
       "<p style='font-size:13px;color:#8a8a8a;margin:0'>El reloj solo puede usar redes de 2.4 GHz. En el hotspot "
       "del iPhone activa «Maximizar compatibilidad».</p>";
@@ -199,7 +219,7 @@ void Configuracion::paginaGuardar() {
   red.trim();
   if (!red.length()) red = servidor.arg("red");
   String clave = servidor.arg("clave");
-  String cliente = servidor.arg("cliente");
+  String cliente = e_.soloWifi ? ajustes.clientId : servidor.arg("cliente");
   cliente.trim();
   // Misma red de antes y contraseña vacía: conservar la guardada
   if (!clave.length())
@@ -336,12 +356,22 @@ bool Configuracion::cambiarCodigoPorToken(const String& codigo, String& error) {
 }
 
 void Configuracion::actualizar() {
+  if (e_.paso == PasoConfig::Opciones) return;  // aún no se arranca la red ni el portal
   if (redRelojActiva) dns.processNextRequest();
   servidor.handleClient();
 
   switch (e_.paso) {
     case PasoConfig::Conectando:
-      if (WiFi.status() == WL_CONNECTED) {
+      if (WiFi.status() == WL_CONNECTED && e_.soloWifi) {
+        // Solo se cambiaba la red: la sesión de Spotify sigue igual, regresar al tablero
+        ajustes.guardarRedPrincipal(pendRed_, pendClave_);
+        ajustes.marcarConfiguracion(false);
+        dns.stop();
+        WiFi.softAPdisconnect(true);
+        redRelojActiva = false;
+        e_.paso = PasoConfig::Listo;
+        Serial.println("Configuración: red WiFi cambiada");
+      } else if (WiFi.status() == WL_CONNECTED) {
         ajustes.guardarRedPrincipal(pendRed_, pendClave_);
         ajustes.guardarClientId(pendCliente_);
         verificador_ = aleatorio(64, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~");

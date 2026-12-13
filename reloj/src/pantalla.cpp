@@ -356,6 +356,20 @@ void Pantalla::qr(const String& texto, int lado, int y) {
 void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
   lienzo_.fillScreen(NEGRO);
   switch (c.paso) {
+    case PasoConfig::Opciones: {
+      lienzo_.setFont(&fTitulo.vlw);
+      lienzo_.setTextColor(BLANCO);
+      textoCentrado("Configuración", 118, 340);
+      const char* textos[] = {"Cambiar solo el WiFi", "Configurar todo", "Regresar"};
+      for (int i = 0; i < 3; i++) {
+        int y = 196 + i * 70;
+        lienzo_.fillSmoothRoundRect(C - 150, y - 27, 300, 54, 27, i == 0 ? NARANJA : 0x2A2A2C);
+        lienzo_.setFont(&fLista.vlw);
+        lienzo_.setTextColor(i == 0 ? 0x111111 : BLANCO);
+        textoCentrado(textos[i], y, 270);
+      }
+      break;
+    }
     case PasoConfig::RedReloj:
       lienzo_.setFont(&fTitulo.vlw);
       lienzo_.setTextColor(BLANCO);
@@ -406,10 +420,10 @@ void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
       lienzo_.drawWideLine(C - 6, 186, C + 22, 156, 4.5f, NEGRO);
       lienzo_.setFont(&fTitulo.vlw);
       lienzo_.setTextColor(BLANCO);
-      textoCentrado("¡Listo!", 262, 300);
+      textoCentrado(c.soloWifi ? "WiFi cambiado" : "¡Listo!", 262, 340);
       lienzo_.setFont(&fArtista.vlw);
       lienzo_.setTextColor(GRIS);
-      textoCentrado("Ya puedes usar tu reloj", 304, 340);
+      textoCentrado(c.soloWifi ? "Regresando al tablero" : "Ya puedes usar tu reloj", 304, 340);
       break;
   }
 }
