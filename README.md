@@ -6,6 +6,10 @@ artist and progress, with touch gestures, an edge volume wheel and the two side 
 computer needed after installing.
 
 <p align="center">
+  <img src="docs/img/hero.jpg" width="520" alt="The StopWatch in hand, playing a song on a Sonos speaker">
+</p>
+
+<p align="center">
   <img src="docs/img/now_playing.png" width="240" alt="Now playing">
   <img src="docs/img/volume.png" width="240" alt="Volume wheel">
   <img src="docs/img/up_next.png" width="240" alt="Up next">
