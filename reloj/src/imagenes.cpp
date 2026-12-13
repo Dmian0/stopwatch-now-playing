@@ -86,12 +86,31 @@ bool CacheImagenes::enCache(const String& url, int lado) {
 
 void CacheImagenes::pedir(const String& url, int anchoOriginal, int lado, int radio) {
   if (!url.length() || url.length() >= sizeof(Pedido::url) || enCache(url, lado)) return;
+  {
+    // ¿Ya viene en camino? (el registro mostró la misma imagen descargada dos veces seguidas)
+    Candado c(mtx_);
+    for (int i = 0; i < nPend_; i++)
+      if (pendLado_[i] == lado && pendUrl_[i] == url) return;
+    if (nPend_ < NP) {
+      pendUrl_[nPend_] = url;
+      pendLado_[nPend_++] = lado;
+    }
+  }
   Pedido p;
   strlcpy(p.url, url.c_str(), sizeof(p.url));
   p.ancho = anchoOriginal;
   p.lado = lado;
   p.radio = radio;
-  xQueueSend(cola_, &p, 0);
+  if (xQueueSend(cola_, &p, 0) != pdTRUE) {  // fila llena: que no quede marcada "en camino" para siempre
+    Candado c(mtx_);
+    for (int i = 0; i < nPend_; i++)
+      if (pendLado_[i] == lado && pendUrl_[i] == url) {
+        pendUrl_[i] = pendUrl_[nPend_ - 1];
+        pendLado_[i] = pendLado_[nPend_ - 1];
+        nPend_--;
+        break;
+      }
+  }
 }
 
 M5Canvas* CacheImagenes::buscar(const String& url, int lado) {
@@ -115,9 +134,18 @@ void CacheImagenes::bucle() {
   Pedido p;
   for (;;) {
     if (xQueueReceive(cola_, &p, portMAX_DELAY) != pdTRUE) continue;
-    if (enCache(p.url, p.lado)) continue;  // repetido en la cola
     uint32_t t0 = millis();
-    M5Canvas* img = bajar(p.url, p.ancho, p.lado, p.radio);
+    M5Canvas* img = enCache(p.url, p.lado) ? nullptr : bajar(p.url, p.ancho, p.lado, p.radio);
+    {
+      Candado c(mtx_);  // ya no está en camino
+      for (int i = 0; i < nPend_; i++)
+        if (pendLado_[i] == p.lado && pendUrl_[i] == p.url) {
+          pendUrl_[i] = pendUrl_[nPend_ - 1];
+          pendLado_[i] = pendLado_[nPend_ - 1];
+          nPend_--;
+          break;
+        }
+    }
     if (!img) continue;
     Serial.printf("imagen %dpx lista en %lu ms\n", p.lado, millis() - t0);
     Candado c(mtx_);
@@ -146,7 +174,52 @@ void CacheImagenes::bucle() {
   }
 }
 
+bool CacheImagenes::bytesGuardados(const char* url, uint8_t*& datos, size_t& largo) {
+  for (auto& b : bytes_)
+    if (b.datos && b.url == url) {
+      b.usado = millis();
+      datos = b.datos;
+      largo = b.largo;
+      return true;
+    }
+  return false;
+}
+
+void CacheImagenes::guardarBytes(const char* url, uint8_t* datos, size_t largo) {
+  int elegido = 0;
+  for (int i = 0; i < NB; i++) {
+    if (!bytes_[i].datos) {
+      elegido = i;
+      break;
+    }
+    if (bytes_[i].usado < bytes_[elegido].usado) elegido = i;
+  }
+  if (bytes_[elegido].datos) heap_caps_free(bytes_[elegido].datos);
+  bytes_[elegido].url = url;
+  bytes_[elegido].datos = datos;
+  bytes_[elegido].largo = largo;
+  bytes_[elegido].usado = millis();
+}
+
 M5Canvas* CacheImagenes::bajar(const char* url, int anchoOriginal, int lado, int radio) {
+  uint8_t* guardado = nullptr;
+  size_t largoGuardado = 0;
+  if (bytesGuardados(url, guardado, largoGuardado)) {  // ya descargada: solo decodificar en este tamaño
+    uint32_t t0 = millis();
+    M5Canvas* c = new M5Canvas();
+    c->setPsram(true);
+    c->setColorDepth(16);
+    if (!c->createSprite(lado, lado)) {
+      delete c;
+      return nullptr;
+    }
+    c->fillScreen(TFT_BLACK);
+    float escala = anchoOriginal > 0 ? (float)lado / anchoOriginal : 1.0f;
+    c->drawJpg(guardado, largoGuardado, 0, 0, lado, lado, 0, 0, escala, escala);
+    redondear(c, lado, radio);
+    Serial.printf("imagen %dpx: sin descargar (ya estaba), decodificar %lu ms\n", lado, millis() - t0);
+    return c;
+  }
   uint32_t tInicio = millis();
   bool local = strncmp(url, "http://", 7) == 0;  // portada del Sonos (red local)
   HTTPClient& http = local ? httpLocal : httpImagenes;
@@ -209,8 +282,9 @@ M5Canvas* CacheImagenes::bajar(const char* url, int anchoOriginal, int lado, int
       c = nullptr;
     }
   }
-  heap_caps_free(buf);
-  // Medición: ¿lo lento es descargar o decodificar? (pendiente: portadas más rápidas)
+  if (leidos == largo) guardarBytes(url, buf, largo);  // se queda con el búfer para el otro tamaño
+  else heap_caps_free(buf);
+  // Medición: ¿lo lento es descargar o decodificar?
   Serial.printf("imagen %dpx: %d bytes, descarga %lu ms, decodificar %lu ms (%s)\n", lado, largo, tDescarga,
                 millis() - tDeco0, local ? "Sonos" : "Spotify");
   return c;
