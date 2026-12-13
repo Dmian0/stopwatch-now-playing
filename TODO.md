@@ -7,7 +7,6 @@ to [CHANGELOG.md](CHANGELOG.md).
 
 - **GitHub and Claude Code notifications** on the watch (original goal): PRs, issues and Claude Code session
   alerts. Not designed yet: decide what to show and where it comes from (probably through a service).
-- **LinkedIn post** pointing to the release and the one-line AI install.
 
 ## To investigate
 
