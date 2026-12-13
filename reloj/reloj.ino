@@ -21,7 +21,13 @@ Reproductor* repPtr = &demo;
 EstadoUI ui;
 Configuracion config;
 
-enum class Modo : uint8_t { Normal, Config, Demo };
+enum class Modo : uint8_t { Normal, Config, Demo, Ajustes };
+
+// Atenuar la pantalla tras un rato sin uso (no se apaga). El primer toque o botón solo la despierta.
+constexpr uint8_t BRILLO_ATENUADO = 8;
+bool atenuada = false;
+bool despertando = false;  // la interacción que despierta la pantalla no hace nada más
+uint32_t ultimaActividad = 0;
 Modo modo = Modo::Normal;
 uint32_t listoDesde = 0;
 
@@ -60,6 +66,7 @@ uint32_t ultimoDibujo = 0;
 bool sucio = true;
 
 void vibrar(uint16_t ms = VIBRA_MS) {
+  if (!ajustes.vibracion) return;  // se puede desactivar en Ajustes
   M5.Power.setVibration(VIBRA_NIVEL);
   vibraHasta = millis() + ms;
 }
@@ -102,13 +109,43 @@ void manejar(const EventoEntrada& ev) {
   uint32_t ahora = millis();
   Serial.printf("evento %d x=%d y=%d pasos=%d\n", (int)ev.tipo, ev.x, ev.y, ev.pasos);
 
+  if (modo == Modo::Ajustes) {  // cada fila cambia al siguiente valor; se guarda y se aplica al instante
+    if (ev.tipo != Evento::Toque) return;
+    int b = pantalla.botonAjustes(ev.x, ev.y);
+    if (b < 0) return;
+    if (b == 5) {  // Listo: volver al tablero
+      ajustes.marcarConfiguracion(false);
+      vibrar();
+      delay(150);
+      ESP.restart();
+    }
+    if (b == 0) ajustes.atenuar = !ajustes.atenuar;
+    if (b == 1) ajustes.tiempoAtenuar = (ajustes.tiempoAtenuar + 1) % Ajustes::N_TIEMPOS;
+    if (b == 2) {
+      ajustes.brillo = (ajustes.brillo + 1) % Ajustes::N_BRILLOS;
+      M5.Display.setBrightness(ajustes.valorBrillo());
+    }
+    if (b == 3) ajustes.vibracion = !ajustes.vibracion;
+    if (b == 4) {
+      ajustes.color = (ajustes.color + 1) % Ajustes::N_COLORES;
+      pantalla.fijarColorPrincipal(ajustes.colorPrincipal());
+    }
+    ajustes.guardarPreferencias();
+    vibrar();
+    sucio = true;
+    return;
+  }
+
   if (modo == Modo::Config) {  // en configuración solo cuentan los botones de la pantalla
     if (ev.tipo == Evento::Toque && config.estado().paso == PasoConfig::Opciones) {
       int op = pantalla.botonOpcion(ev.x, ev.y);
-      if (op == 0 || op == 1) {
+      if (op == 0) {  // Ajustes: no necesita red
         vibrar();
-        config.elegir(op == 0);  // 0: solo WiFi, 1: todo
-      } else if (op == 2) {      // Regresar: salir sin cambiar nada
+        modo = Modo::Ajustes;
+      } else if (op == 1 || op == 2) {
+        vibrar();
+        config.elegir(op == 1);  // 1: solo WiFi, 2: todo
+      } else if (op == 3) {      // Regresar: salir sin cambiar nada
         vibrar();
         ajustes.marcarConfiguracion(false);
         delay(150);
@@ -264,6 +301,9 @@ void setup() {
   M5.Display.setBrightness(BRILLO);
   if (!pantalla.iniciar()) Serial.println("ERROR: no hay memoria para el lienzo");
   ajustes.cargar();
+  M5.Display.setBrightness(ajustes.valorBrillo());
+  pantalla.fijarColorPrincipal(ajustes.colorPrincipal());
+  ultimaActividad = millis();
   if (ajustes.configurado() && !ajustes.pedirConfiguracion) {
     modo = Modo::Normal;
     imagenes.iniciar();
@@ -300,12 +340,34 @@ void loop() {
 
   ColaEventos cola;
   entrada.actualizar(cola);
+
+  // Atenuación: cualquier toque o botón cuenta como actividad; si estaba atenuada, solo la despierta
+  bool tocando = entrada.dedoEnPantalla() || BOTON_G1.isPressed() || BOTON_G2.isPressed();
+  if (tocando || cola.n) {
+    if (atenuada) {
+      atenuada = false;
+      despertando = true;
+      M5.Display.setBrightness(ajustes.valorBrillo());
+      sucio = true;
+    }
+    ultimaActividad = ahora;
+  }
+  if (despertando) {
+    cola.n = 0;  // los gestos de esta interacción no hacen nada
+    if (!tocando) despertando = false;
+  }
+  if (!atenuada && ajustes.atenuar && (modo == Modo::Normal || modo == Modo::Demo) &&
+      ahora - ultimaActividad > ajustes.msAtenuar()) {
+    atenuada = true;
+    M5.Display.setBrightness(BRILLO_ATENUADO);
+  }
+
   for (uint8_t i = 0; i < cola.n; i++) manejar(cola.items[i]);
 
   // G1 + G2 tres segundos: entrar a la configuración (o salir, si el reloj ya estaba configurado)
   uint32_t msCombo = entrada.msCombo();
   if (msCombo >= 3000) {
-    bool entrar = modo != Modo::Config || !ajustes.configurado();
+    bool entrar = (modo != Modo::Config && modo != Modo::Ajustes) || !ajustes.configurado();  // en Ajustes, sale
     ajustes.marcarConfiguracion(entrar);
     vibrar(120);
     delay(150);
@@ -321,7 +383,7 @@ void loop() {
       if (ahora - listoDesde > 2500) ESP.restart();  // arrancar ya conectado a Spotify
     }
   }
-  if (modo != Modo::Config) {
+  if (modo == Modo::Normal || modo == Modo::Demo) {
     rep.actualizar(ahora);
     if (ui.vista == Vista::Dispositivos && ahora - ultimaListaDispositivos > 8000) {  // mantener la lista al día
       rep.pedirDispositivos();
@@ -360,8 +422,12 @@ void loop() {
   // Redibujar al haber cambios, mientras hay animaciones o el dedo está encima, y 4 veces por segundo
   bool animando = ahora < ui.volumenHasta + 50 || ahora < ui.avisoHasta + 50 || entrada.dedoEnPantalla() ||
                   msCombo > 0 || modo == Modo::Config;
-  if (sucio || (animando && ahora - ultimoDibujo >= 33) || ahora - ultimoDibujo >= 250) {
-    if (modo == Modo::Config) {
+  bool toca = sucio || (animando && ahora - ultimoDibujo >= 33) || ahora - ultimoDibujo >= 250;
+  if (atenuada && !sucio && ahora - ultimoDibujo < 1000) toca = false;  // atenuada: 1 cuadro por segundo
+  if (toca) {
+    if (modo == Modo::Ajustes) {
+      pantalla.dibujarAjustes(ajustes);
+    } else if (modo == Modo::Config) {
       pantalla.dibujarConfig(config.estado(), ahora);
     } else if (modo == Modo::Demo && finTutorial && ahora >= tutorialPausaHasta) {
       pantalla.dibujarFinTutorial();

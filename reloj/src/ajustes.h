@@ -23,6 +23,21 @@ class Ajustes {
   void marcarConfiguracion(bool pedir);
   bool pedirConfiguracion = false;
 
+  // Preferencias de la pantalla "Ajustes" (se cambian en el reloj, fila por fila)
+  static constexpr uint8_t N_TIEMPOS = 4, N_BRILLOS = 4, N_COLORES = 6;
+  bool atenuar = true;
+  uint8_t tiempoAtenuar = 1;  // índice en TIEMPOS_ATENUAR
+  uint8_t brillo = 1;         // índice en BRILLOS
+  bool vibracion = true;
+  uint8_t color = 0;          // índice en COLORES
+  void guardarPreferencias();
+  uint32_t msAtenuar() const;
+  uint8_t valorBrillo() const;
+  uint32_t colorPrincipal() const;
+  const char* textoTiempo() const;
+  const char* textoBrillo() const;
+  const char* textoColor() const;
+
   // Atiende líneas "CFG ..." que llegan por el puerto serie. Devuelve true si pidió reiniciar.
   bool atenderSerie();
 

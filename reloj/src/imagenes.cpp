@@ -147,6 +147,7 @@ void CacheImagenes::bucle() {
 }
 
 M5Canvas* CacheImagenes::bajar(const char* url, int anchoOriginal, int lado, int radio) {
+  uint32_t tInicio = millis();
   bool local = strncmp(url, "http://", 7) == 0;  // portada del Sonos (red local)
   HTTPClient& http = local ? httpLocal : httpImagenes;
   http.setReuse(!local);  // las de Spotify vienen del mismo servidor: reutilizar la conexión
@@ -191,6 +192,7 @@ M5Canvas* CacheImagenes::bajar(const char* url, int anchoOriginal, int lado, int
     }
   }
   http.end();
+  uint32_t tDescarga = millis() - tInicio, tDeco0 = millis();
 
   M5Canvas* c = nullptr;
   if (leidos == largo) {
@@ -208,5 +210,8 @@ M5Canvas* CacheImagenes::bajar(const char* url, int anchoOriginal, int lado, int
     }
   }
   heap_caps_free(buf);
+  // Medición: ¿lo lento es descargar o decodificar? (pendiente: portadas más rápidas)
+  Serial.printf("imagen %dpx: %d bytes, descarga %lu ms, decodificar %lu ms (%s)\n", lado, largo, tDescarga,
+                millis() - tDeco0, local ? "Sonos" : "Spotify");
   return c;
 }

@@ -29,6 +29,38 @@ void Ajustes::cargar() {
   clientId = p.getString("client", "");
   refreshToken = p.getString("refresh", "");
   pedirConfiguracion = p.getBool("modocfg", false);
+  atenuar = p.getBool("atn", true);
+  tiempoAtenuar = min<uint8_t>(p.getUChar("tatn", 1), N_TIEMPOS - 1);
+  brillo = min<uint8_t>(p.getUChar("bri", 1), N_BRILLOS - 1);
+  vibracion = p.getBool("vib", true);
+  color = min<uint8_t>(p.getUChar("col", 0), N_COLORES - 1);
+  p.end();
+}
+
+namespace {
+const uint32_t TIEMPOS_ATENUAR[] = {15000, 30000, 60000, 300000};
+const char* TEXTOS_TIEMPO[] = {"15 s", "30 s", "1 min", "5 min"};
+const uint8_t BRILLOS[] = {70, 160, 210, 255};  // "Medio" = el brillo que se usaba antes
+const char* TEXTOS_BRILLO[] = {"Bajo", "Medio", "Alto", "Máximo"};
+const uint32_t COLORES[] = {0x1ED760, 0x3D8BFF, 0xFF4D5E, 0xFFC83D, 0xA66BFF, 0xFF8A3D};
+const char* TEXTOS_COLOR[] = {"Verde", "Azul", "Rojo", "Amarillo", "Morado", "Naranja"};
+}  // namespace
+
+uint32_t Ajustes::msAtenuar() const { return TIEMPOS_ATENUAR[tiempoAtenuar % N_TIEMPOS]; }
+uint8_t Ajustes::valorBrillo() const { return BRILLOS[brillo % N_BRILLOS]; }
+uint32_t Ajustes::colorPrincipal() const { return COLORES[color % N_COLORES]; }
+const char* Ajustes::textoTiempo() const { return TEXTOS_TIEMPO[tiempoAtenuar % N_TIEMPOS]; }
+const char* Ajustes::textoBrillo() const { return TEXTOS_BRILLO[brillo % N_BRILLOS]; }
+const char* Ajustes::textoColor() const { return TEXTOS_COLOR[color % N_COLORES]; }
+
+void Ajustes::guardarPreferencias() {
+  Preferences p;
+  p.begin(ESPACIO, false);
+  p.putBool("atn", atenuar);
+  p.putUChar("tatn", tiempoAtenuar);
+  p.putUChar("bri", brillo);
+  p.putBool("vib", vibracion);
+  p.putUChar("col", color);
   p.end();
 }
 

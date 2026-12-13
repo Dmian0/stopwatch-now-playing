@@ -2,6 +2,7 @@
 #pragma once
 #include <M5Unified.h>
 
+#include "ajustes.h"
 #include "configuracion.h"
 #include "modelo.h"
 
@@ -46,13 +47,23 @@ class Pantalla {
   void superponerAviso(const String& txt) { avisoAbajo(txt); }
   void enviar();
   bool tocaBotonDemo(int16_t x, int16_t y) const { return abs(x - 234) < 100 && y >= 358 && y <= 466; }
-  // Pantalla de opciones: 0 = solo WiFi, 1 = configurar todo, 2 = regresar, -1 = ninguna
+  // Pantalla de opciones: 0 = ajustes, 1 = solo WiFi, 2 = configurar todo, 3 = regresar, -1 = ninguna
   int botonOpcion(int16_t x, int16_t y) const {
     if (abs(x - 234) > 155) return -1;
-    for (int i = 0; i < 3; i++)
-      if (abs(y - (196 + i * 70)) < 30) return i;
+    for (int i = 0; i < 4; i++)
+      if (abs(y - (172 + i * 62)) < 29) return i;
     return -1;
   }
+  // Pantalla de ajustes: 0-4 = fila (atenuar, tiempo, brillo, vibración, color), 5 = Listo, -1 = nada
+  int botonAjustes(int16_t x, int16_t y) const {
+    if (abs(y - 384) < 26 && abs(x - 234) < 90) return 5;
+    if (abs(x - 234) > 170) return -1;
+    for (int i = 0; i < 5; i++)
+      if (abs(y - (142 + i * 46)) < 23) return i;
+    return -1;
+  }
+  void dibujarAjustes(const Ajustes& a);
+  void fijarColorPrincipal(uint32_t color);
   // Fila tocada en las vistas de lista (-1 si ninguna)
   int filaEn(Vista v, int16_t y, uint8_t nFilas, uint8_t desplazamiento = 0) const;
   // Mis playlists: elemento tocado (-1 si ninguno) y botones de arriba (0 aleatorio, 1 repetir, -1 ninguno)

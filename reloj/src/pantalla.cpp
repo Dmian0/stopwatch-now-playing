@@ -11,7 +11,7 @@ constexpr uint32_t BLANCO = 0xF2F2F2;
 constexpr uint32_t GRIS = 0xA9A9A9;
 constexpr uint32_t GRIS_OSCURO = 0x8A8A8A;
 constexpr uint32_t PISTA_ANILLO = 0x222222;
-constexpr uint32_t ACENTO = 0x1ED760;  // verde de Spotify (color principal de la interfaz)
+uint32_t ACENTO = 0x1ED760;  // color principal: verde de Spotify por defecto (cambia en Ajustes)
 constexpr uint32_t AZUL = 0x6EA8FF;
 constexpr uint32_t APAGADO = 0x444444;
 
@@ -505,10 +505,10 @@ void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
     case PasoConfig::Opciones: {
       lienzo_.setFont(&fTitulo.vlw);
       lienzo_.setTextColor(BLANCO);
-      textoCentrado("Configuración", 118, 340);
-      const char* textos[] = {"Cambiar solo el WiFi", "Configurar todo", "Regresar"};
-      for (int i = 0; i < 3; i++) {
-        int y = 196 + i * 70;
+      textoCentrado("Configuración", 108, 340);
+      const char* textos[] = {"Ajustes", "Cambiar solo el WiFi", "Configurar todo", "Regresar"};
+      for (int i = 0; i < 4; i++) {
+        int y = 172 + i * 62;
         lienzo_.fillSmoothRoundRect(C - 150, y - 27, 300, 54, 27, i == 0 ? ACENTO : 0x2A2A2C);
         lienzo_.setFont(&fLista.vlw);
         lienzo_.setTextColor(i == 0 ? 0x111111 : BLANCO);
@@ -620,6 +620,34 @@ void Pantalla::dibujarTutorial(int paso, int total, const char* titulo, const ch
   lienzo_.setFont(&fChica.vlw);
   lienzo_.setTextColor(GRIS_OSCURO);
   textoCentrado(pista, 350, 300);
+}
+
+void Pantalla::fijarColorPrincipal(uint32_t color) { ACENTO = color; }
+
+void Pantalla::dibujarAjustes(const Ajustes& a) {
+  lienzo_.fillScreen(NEGRO);
+  lienzo_.setFont(&fEtiqueta.vlw);
+  lienzo_.setTextColor(ACENTO);
+  textoCentrado("AJUSTES", 98, 300);
+  const char* etiquetas[] = {"Atenuar", "Tiempo", "Brillo", "Vibración", "Color"};
+  String valores[] = {a.atenuar ? "Sí" : "No", a.textoTiempo(), a.textoBrillo(), a.vibracion ? "Sí" : "No",
+                      a.textoColor()};
+  for (int i = 0; i < 5; i++) {
+    int y = 142 + i * 46;
+    lienzo_.setFont(&fLista.vlw);
+    lienzo_.setTextDatum(textdatum_t::middle_left);
+    lienzo_.setTextColor(BLANCO);
+    lienzo_.drawString(etiquetas[i], 96, y);
+    lienzo_.setTextDatum(textdatum_t::middle_right);
+    lienzo_.setTextColor(ACENTO);
+    lienzo_.drawString(valores[i], 372, y);
+    if (i == 4) lienzo_.fillSmoothCircle(372 - lienzo_.textWidth(valores[i]) - 16, y, 8, ACENTO);  // muestra del color
+    if (i < 4) lienzo_.drawFastHLine(96, y + 23, 276, 0x1C1C1E);
+  }
+  lienzo_.fillSmoothRoundRect(C - 70, 384 - 22, 140, 44, 22, ACENTO);
+  lienzo_.setFont(&fLista.vlw);
+  lienzo_.setTextColor(0x111111);
+  textoCentrado("Listo", 384, 120);
 }
 
 void Pantalla::dibujarFinTutorial() {
