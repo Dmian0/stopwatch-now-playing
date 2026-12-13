@@ -45,7 +45,7 @@ void redondear(M5Canvas* c, int lado, int r) {
 
 void CacheImagenes::iniciar() {
   mtx_ = xSemaphoreCreateMutex();
-  cola_ = xQueueCreate(12, sizeof(Pedido));
+  cola_ = xQueueCreate(32, sizeof(Pedido));  // "Mis playlists" pide hasta ~24 miniaturas de golpe
   xTaskCreatePinnedToCore(tarea, "imagenes", 12288, this, 1, nullptr, 0);
 }
 

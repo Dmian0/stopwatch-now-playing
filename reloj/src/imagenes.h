@@ -32,7 +32,7 @@ class CacheImagenes {
     M5Canvas* img = nullptr;
     uint32_t usado = 0;  // última vez que la interfaz la pidió (para no borrar una en uso)
   };
-  static constexpr int N = 16;  // 8 portadas + miniaturas, ~0.7 MB de PSRAM
+  static constexpr int N = 32;  // portadas (~80 KB) + miniaturas de cola y playlists (~5 KB), < 1 MB de PSRAM
   Entrada cache_[N];
   SemaphoreHandle_t mtx_ = nullptr;
   QueueHandle_t cola_ = nullptr;

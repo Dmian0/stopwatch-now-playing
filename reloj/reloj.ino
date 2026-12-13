@@ -37,7 +37,7 @@ const PasoTutorial TUTORIAL[] = {
     {"Toca la pantalla", "Pausa o reanuda\nla música", Evento::Toque, Evento::Toque, Evento::Toque, false},
     {"Mantén el dedo", "Guarda la canción\nen tus Me gusta", Evento::Mantener, Evento::Mantener, Evento::Mantener, false},
     {"Desliza a los lados", "← siguiente canción\n→ anterior", Evento::DeslizaIzq, Evento::DeslizaDer, Evento::DeslizaDer, false},
-    {"Desliza arriba o abajo", "Cambia de vista: canción,\ncola y dispositivos", Evento::DeslizaArriba, Evento::DeslizaAbajo, Evento::DeslizaAbajo, false},
+    {"Desliza arriba o abajo", "Cambia de vista: canción,\ncola, bocinas\ny playlists", Evento::DeslizaArriba, Evento::DeslizaAbajo, Evento::DeslizaAbajo, false},
     {"Botón G1", "Clic: pausa o play\nDoble: me gusta ♥\nMantener: cambiar vista", Evento::G1Clic, Evento::G1Doble, Evento::G1Mantener, false},
     {"Botón G2", "Clic: siguiente\nDoble: anterior\nMantener: bloquear táctil", Evento::G2Clic, Evento::G2Doble, Evento::G2Mantener, false},
 };
@@ -52,6 +52,8 @@ uint32_t medCuadros = 0, medDibujoTotal = 0, medDibujoMax = 0, medVueltaMax = 0,
 
 uint32_t vibraHasta = 0;
 uint32_t ultimaListaDispositivos = 0;
+uint32_t ultimasListas = 0;
+uint32_t volverAReproduciendo = 0;  // tras poner una playlist, regresar a la canción
 int pasosLista = 0;  // giro acumulado para desplazar la lista de dispositivos
 uint32_t ultimoDibujo = 0;
 bool sucio = true;
@@ -70,10 +72,14 @@ void avisar(const String& t, uint32_t ms = 1100) {
 void cambiarVista(int d) {
   int v = (static_cast<int>(ui.vista) + d + NUM_VISTAS) % NUM_VISTAS;
   ui.vista = static_cast<Vista>(v);
+  ui.desplazamiento = 0;
   if (ui.vista == Vista::Dispositivos) {
-    ui.desplazamiento = 0;
     rep.pedirDispositivos();
     ultimaListaDispositivos = millis();
+  }
+  if (ui.vista == Vista::Listas) {
+    rep.pedirListas();
+    ultimasListas = millis();
   }
   vibrar(20);
 }
@@ -145,10 +151,12 @@ void manejar(const EventoEntrada& ev) {
 
   switch (ev.tipo) {
     case Evento::Giro:
-      if (ui.vista == Vista::Dispositivos && rep.estado().nDispositivos > FILAS_DISPOSITIVOS) {
-        // En "Sonando en" con muchos dispositivos, girar desplaza la lista (3 pasos = 1 fila)
+      if ((ui.vista == Vista::Dispositivos && rep.estado().nDispositivos > FILAS_DISPOSITIVOS) ||
+          (ui.vista == Vista::Listas && rep.estado().nListas > 4)) {
+        // En listas largas, girar desde la orilla desplaza la lista (3 pasos = 1 fila)
         pasosLista += ev.pasos;
-        int maxDesp = rep.estado().nDispositivos - FILAS_DISPOSITIVOS;
+        int maxDesp = ui.vista == Vista::Listas ? rep.estado().nListas - 4
+                                                : rep.estado().nDispositivos - FILAS_DISPOSITIVOS;
         while (pasosLista >= 3) { pasosLista -= 3; if (ui.desplazamiento < maxDesp) ui.desplazamiento++; }
         while (pasosLista <= -3) { pasosLista += 3; if (ui.desplazamiento > 0) ui.desplazamiento--; }
         break;
@@ -166,6 +174,26 @@ void manejar(const EventoEntrada& ev) {
           ui.vista = Vista::Reproduciendo;
           avisar(t);
           vibrar();
+        }
+      } else if (ui.vista == Vista::Listas) {
+        int chip = pantalla.chipListaEn(ev.x, ev.y);
+        if (chip == 0) {
+          rep.alternarAleatorio();
+          avisar(rep.estado().aleatorio ? "Aleatorio activado" : "Aleatorio desactivado");
+          vibrar();
+        } else if (chip == 1) {
+          rep.alternarRepetir();
+          const char* t[] = {"Repetir desactivado", "Repetir la lista", "Repetir la canción"};
+          avisar(t[rep.estado().repetir % 3]);
+          vibrar();
+        } else {
+          int i = pantalla.elementoListaEn(ev.y, rep.estado(), ui.desplazamiento);
+          if (i >= 0) {
+            avisar("▶ " + rep.estado().listas[i].nombre, 1800);
+            rep.reproducirLista(i);
+            volverAReproduciendo = ahora + 2000;
+            vibrar();
+          }
         }
       } else {
         int f = pantalla.filaEn(ui.vista, ev.y, rep.estado().nDispositivos, ui.desplazamiento);
@@ -272,6 +300,15 @@ void loop() {
     if (ui.vista == Vista::Dispositivos && ahora - ultimaListaDispositivos > 8000) {  // mantener la lista al día
       rep.pedirDispositivos();
       ultimaListaDispositivos = ahora;
+    }
+    if (ui.vista == Vista::Listas && ahora - ultimasListas > 30000) {
+      rep.pedirListas();
+      ultimasListas = ahora;
+    }
+    if (volverAReproduciendo && ahora >= volverAReproduciendo) {
+      volverAReproduciendo = 0;
+      ui.vista = Vista::Reproduciendo;
+      sucio = true;
     }
     String aviso = rep.tomarAviso();
     if (aviso.length()) avisar(aviso, 1800);

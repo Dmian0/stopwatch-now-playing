@@ -15,6 +15,18 @@ const Pista PISTAS[] = {
 };
 constexpr int N = sizeof(PISTAS) / sizeof(PISTAS[0]);
 const char* DISPOSITIVOS[] = {"Sonos Sala", "MacBook", "iPhone"};
+struct ListaDemo { bool enc; const char* nombre; const char* detalle; uint32_t c1, c2; };
+const ListaDemo LISTAS[] = {
+    {true, "RECIENTES", "", 0, 0},
+    {false, "Para correr", "Playlist", 0x0F4C45, 0x9BE3C8},
+    {false, "Kilómetro cero", "Álbum · Banda Norte", 0x5B1E2D, 0xF28C8C},
+    {true, "TUS PLAYLISTS", "", 0, 0},
+    {false, "Tus Me gusta ♥", "412 canciones", 0x2B3A67, 0xFF8A3D},
+    {false, "Viaje en carretera", "58 canciones", 0x3A2B5B, 0xC9A7FF},
+    {false, "Concentración", "120 canciones", 0x1F3B2D, 0xA7E3B5},
+    {false, "Domingo en casa", "34 canciones", 0x4A3520, 0xF2C14E},
+    {false, "Para la cena", "41 canciones", 0x2D2D3A, 0xE0E0E0},
+};
 }  // namespace
 
 void ReproductorDemo::iniciar() {
@@ -25,6 +37,16 @@ void ReproductorDemo::iniciar() {
   for (int i = 0; i < 3; i++) {
     e_.dispositivos[i].nombre = DISPOSITIVOS[i];
     e_.dispositivos[i].activo = (i == 0);
+  }
+  e_.nListas = 0;
+  for (const ListaDemo& l : LISTAS) {
+    ElementoLista& x = e_.listas[e_.nListas++];
+    x.encabezado = l.enc;
+    x.nombre = l.nombre;
+    x.detalle = l.detalle;
+    x.uri = l.enc ? "" : "demo";
+    x.c1 = l.c1;
+    x.c2 = l.c2;
   }
   cargar();
   e_.posMs = 47000;
@@ -53,6 +75,11 @@ void ReproductorDemo::alternarMeGusta() {
 
 void ReproductorDemo::elegirDispositivo(uint8_t i) {
   for (int k = 0; k < e_.nDispositivos; k++) e_.dispositivos[k].activo = (k == i);
+}
+
+void ReproductorDemo::reproducirLista(uint8_t i) {
+  if (i >= e_.nListas || e_.listas[i].encabezado) return;
+  saltar(1);  // en el demo, "poner una playlist" solo cambia de canción
 }
 
 void ReproductorDemo::actualizar(uint32_t ahora) {

@@ -26,6 +26,17 @@ struct Dispositivo {
   bool activo = false;
 };
 
+// Elemento de "Mis playlists": encabezado de sección o algo que se puede poner a sonar
+struct ElementoLista {
+  bool encabezado = false;  // "RECIENTES" / "TUS PLAYLISTS"
+  String nombre;
+  String detalle;           // "Playlist", "Álbum · Artista", "412 canciones"
+  String uri;               // spotify:playlist:..., spotify:album:..., o "me:gusta"
+  String imagenUrl;
+  int16_t imagenAncho = 0;
+  uint32_t c1 = 0x2A2A2A, c2 = 0x444444;  // miniatura dibujada (demo o sin imagen)
+};
+
 struct EstadoReproduccion {
   Pista actual;
   bool hayPista = false;
@@ -38,6 +49,10 @@ struct EstadoReproduccion {
   int volumen = 0;     // 0..100
   bool meGusta = false;
   String mensaje;      // estado de conexión cuando no hay pista ("Conectando…")
+  ElementoLista listas[24];
+  uint8_t nListas = 0;
+  bool aleatorio = false;
+  uint8_t repetir = 0;  // 0 no, 1 la lista, 2 la canción
 };
 
 class Reproductor {
@@ -54,6 +69,12 @@ class Reproductor {
   virtual void reproducirDeCola(uint8_t i) = 0;
   virtual void elegirDispositivo(uint8_t i) = 0;
   virtual void pedirDispositivos() {}
+  // Mis playlists
+  virtual void pedirListas() {}
+  virtual void reproducirLista(uint8_t i) {}
+  virtual void alternarAleatorio() {}
+  virtual void alternarRepetir() {}
+  virtual M5Canvas* miniaturaLista(uint8_t i) { return nullptr; }
   // Imágenes ya decodificadas (nullptr si no hay): portada grande y miniaturas de la cola
   virtual M5Canvas* portada() { return nullptr; }
   virtual M5Canvas* miniatura(uint8_t i) { return nullptr; }
@@ -73,6 +94,9 @@ class ReproductorDemo : public Reproductor {
   void alternarMeGusta() override;
   void reproducirDeCola(uint8_t i) override { saltar(i + 1); }
   void elegirDispositivo(uint8_t i) override;
+  void reproducirLista(uint8_t i) override;
+  void alternarAleatorio() override { e_.aleatorio = !e_.aleatorio; }
+  void alternarRepetir() override { e_.repetir = (e_.repetir + 1) % 3; }
 
  private:
   void saltar(int d);

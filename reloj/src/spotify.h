@@ -22,11 +22,19 @@ class ReproductorSpotify : public Reproductor {
   void reproducirDeCola(uint8_t i) override;
   void elegirDispositivo(uint8_t i) override;
   void pedirDispositivos() override;
+  void pedirListas() override;
+  void reproducirLista(uint8_t i) override;
+  void alternarAleatorio() override;
+  void alternarRepetir() override;
+  M5Canvas* miniaturaLista(uint8_t i) override;
   M5Canvas* portada() override;
   M5Canvas* miniatura(uint8_t i) override;
   String tomarAviso() override;
 
-  enum class Orden : uint8_t { Play, Pausa, Siguiente, Anterior, MeGusta, QuitarMeGusta, SaltarN, Transferir, Dispositivos };
+  enum class Orden : uint8_t {
+    Play, Pausa, Siguiente, Anterior, MeGusta, QuitarMeGusta, SaltarN, Transferir, Dispositivos,
+    Lista, Aleatorio, Repetir, Listas
+  };
   struct Comando {
     Orden orden;
     int32_t valor;
@@ -49,6 +57,8 @@ class ReproductorSpotify : public Reproductor {
   void consultarCola();
   void consultarMeGusta(const String& uri);
   void consultarDispositivos();
+  void consultarListas();
+  void ponerLista(const String& uri);
   void enviarVolumenSiToca();
 
   // Compartido entre tareas (proteger con mtx_)

@@ -5,8 +5,8 @@
 #include "configuracion.h"
 #include "modelo.h"
 
-enum class Vista : uint8_t { Reproduciendo = 0, Cola = 1, Dispositivos = 2 };
-constexpr uint8_t NUM_VISTAS = 3;
+enum class Vista : uint8_t { Reproduciendo = 0, Cola = 1, Dispositivos = 2, Listas = 3 };
+constexpr uint8_t NUM_VISTAS = 4;
 
 struct EstadoUI {
   Vista vista = Vista::Reproduciendo;
@@ -44,6 +44,9 @@ class Pantalla {
   }
   // Fila tocada en las vistas de lista (-1 si ninguna)
   int filaEn(Vista v, int16_t y, uint8_t nFilas, uint8_t desplazamiento = 0) const;
+  // Mis playlists: elemento tocado (-1 si ninguno) y botones de arriba (0 aleatorio, 1 repetir, -1 ninguno)
+  int elementoListaEn(int16_t y, const EstadoReproduccion& e, uint8_t desplazamiento) const;
+  int chipListaEn(int16_t x, int16_t y) const;
 
  private:
   void anillo(float fraccion, uint32_t color);
@@ -52,6 +55,7 @@ class Pantalla {
   void vistaMensaje(const String& msg);
   void vistaCola(const EstadoReproduccion& e, Reproductor& r);
   void vistaDispositivos(const EstadoReproduccion& e, uint8_t desplazamiento);
+  void vistaListas(const EstadoReproduccion& e, uint8_t desplazamiento, Reproductor& r);
   void capaVolumen(const EstadoReproduccion& e);
   void avisoAbajo(const String& txt);
   void candado(int x);

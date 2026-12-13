@@ -109,7 +109,7 @@ void Pantalla::anillo(float f, uint32_t color) {
 
 void Pantalla::puntosVista(Vista v) {
   for (int i = 0; i < NUM_VISTAS; i++) {
-    int y = C + (i - 1) * 18;
+    int y = C + i * 18 - (NUM_VISTAS - 1) * 9;  // columna centrada
     lienzo_.fillSmoothCircle(30, y, 4, i == static_cast<int>(v) ? BLANCO : APAGADO);
   }
 }
@@ -269,6 +269,84 @@ void Pantalla::vistaDispositivos(const EstadoReproduccion& e, uint8_t desp) {
                          y0 + FILAS_DISPOSITIVOS * alto + 12, GRIS);
 }
 
+// --- Mis playlists -----------------------------------------------------------
+namespace {
+constexpr int LISTA_Y0 = 166, LISTA_Y_MAX = 398, ALTO_ELEM = 52, ALTO_ENC = 30;
+}
+
+int Pantalla::chipListaEn(int16_t x, int16_t y) const {
+  if (abs(y - 132) > 22 || abs(x - C) > 130) return -1;
+  return x < C ? 0 : 1;
+}
+
+int Pantalla::elementoListaEn(int16_t y, const EstadoReproduccion& e, uint8_t desp) const {
+  int yy = LISTA_Y0;
+  for (int i = desp; i < e.nListas; i++) {
+    int h = e.listas[i].encabezado ? ALTO_ENC : ALTO_ELEM;
+    if (yy + h > LISTA_Y_MAX) break;
+    if (y >= yy && y < yy + h) return e.listas[i].encabezado ? -1 : i;
+    yy += h;
+  }
+  return -1;
+}
+
+void Pantalla::vistaListas(const EstadoReproduccion& e, uint8_t desp, Reproductor& r) {
+  lienzo_.setTextDatum(textdatum_t::middle_center);
+  lienzo_.setFont(&fEtiqueta.vlw);
+  lienzo_.setTextColor(NARANJA);
+  lienzo_.drawString("MIS PLAYLISTS", C, 92);
+
+  // Aleatorio y repetir
+  const char* rep[] = {"Repetir", "Repetir", "Repetir 1"};
+  for (int k = 0; k < 2; k++) {
+    bool activo = k == 0 ? e.aleatorio : e.repetir > 0;
+    int cx = C + (k == 0 ? -64 : 64);
+    lienzo_.fillSmoothRoundRect(cx - 60, 132 - 18, 120, 36, 18, activo ? NARANJA : 0x2A2A2C);
+    lienzo_.setFont(&fEtiqueta.vlw);
+    lienzo_.setTextColor(activo ? 0x111111 : BLANCO);
+    lienzo_.drawString(k == 0 ? "Aleatorio" : rep[e.repetir % 3], cx, 132);
+  }
+
+  if (e.nListas == 0) {
+    lienzo_.setFont(&fChica.vlw);
+    lienzo_.setTextColor(GRIS);
+    lienzo_.drawString("Cargando tus playlists…", C, 250);
+    return;
+  }
+  int y = LISTA_Y0, ultimo = desp;
+  for (int i = desp; i < e.nListas; i++) {
+    const ElementoLista& x = e.listas[i];
+    int h = x.encabezado ? ALTO_ENC : ALTO_ELEM;
+    if (y + h > LISTA_Y_MAX) break;
+    lienzo_.setTextDatum(textdatum_t::middle_left);
+    if (x.encabezado) {
+      lienzo_.setFont(&fEtiqueta.vlw);
+      lienzo_.setTextColor(GRIS_OSCURO);
+      lienzo_.drawString(x.nombre, 92, y + h / 2 + 2);
+    } else {
+      M5Canvas* mini = r.miniaturaLista(i);
+      if (mini) {
+        float z = 40.0f / 52;
+        mini->pushRotateZoom(&lienzo_, 92 + 20, y + h / 2, 0, z, z);
+      } else {
+        lienzo_.fillSmoothRoundRect(92, y + 6, 40, 40, 7, x.c2);
+        lienzo_.fillSmoothRoundRect(100, y + 14, 24, 24, 5, x.c1);
+      }
+      lienzo_.setFont(&fLista.vlw);
+      lienzo_.setTextColor(BLANCO);
+      lienzo_.drawString(recortar(x.nombre, 236), 144, y + 17);
+      lienzo_.setFont(&fChica.vlw);
+      lienzo_.setTextColor(GRIS);
+      lienzo_.drawString(recortar(x.detalle, 236), 144, y + 39);
+    }
+    y += h;
+    ultimo = i;
+  }
+  // Flechas si hay más arriba o abajo (girar desde la orilla para recorrer)
+  if (desp > 0) lienzo_.fillTriangle(C - 8, 160, C + 8, 160, C, 152, GRIS);
+  if (ultimo < e.nListas - 1) lienzo_.fillTriangle(C - 8, 404, C + 8, 404, C, 412, GRIS);
+}
+
 void Pantalla::capaVolumen(const EstadoReproduccion& e) {
   lienzo_.fillRectAlpha(0, 0, W, W, 210, NEGRO);
   lienzo_.setTextDatum(textdatum_t::middle_center);
@@ -343,6 +421,7 @@ void Pantalla::dibujar(Reproductor& r, const EstadoUI& ui, uint32_t ahora) {
     case Vista::Reproduciendo: vistaReproduciendo(e, r.portada()); break;
     case Vista::Cola: vistaCola(e, r); break;
     case Vista::Dispositivos: vistaDispositivos(e, ui.desplazamiento); break;
+    case Vista::Listas: vistaListas(e, ui.desplazamiento, r); break;
   }
   if (volumen) capaVolumen(e);
 

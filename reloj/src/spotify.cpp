@@ -54,6 +54,10 @@ String elegirImagen(JsonArrayConst imagenes, int deseado, int16_t& ancho) {
   int mejorDif = INT_MAX;
   for (JsonObjectConst im : imagenes) {
     int w = im["width"] | 0;
+    if (!w) {  // las playlists hechas por usuarios a veces no traen ancho: deducirlo de la dirección
+      String u = im["url"].as<const char*>();
+      w = u.indexOf("/60/") >= 0 ? 60 : u.indexOf("/300/") >= 0 ? 300 : 640;
+    }
     int dif = abs(w - deseado) + (w < deseado ? 1000 : 0);  // preferir la que no sea más chica
     if (dif < mejorDif) {
       mejorDif = dif;
@@ -199,6 +203,44 @@ void ReproductorSpotify::elegirDispositivo(uint8_t i) {
 }
 
 void ReproductorSpotify::pedirDispositivos() { mandar(Orden::Dispositivos); }
+
+void ReproductorSpotify::pedirListas() { mandar(Orden::Listas); }
+
+void ReproductorSpotify::reproducirLista(uint8_t i) {
+  String uri;
+  {
+    Candado c(mtx_);
+    if (i >= comp_.nListas || comp_.listas[i].encabezado) return;
+    uri = comp_.listas[i].uri;
+  }
+  mandar(Orden::Lista, 0, uri);
+}
+
+void ReproductorSpotify::alternarAleatorio() {
+  bool nuevo;
+  {
+    Candado c(mtx_);
+    nuevo = !comp_.aleatorio;
+    comp_.aleatorio = nuevo;
+    version_++;
+  }
+  mandar(Orden::Aleatorio, nuevo);
+}
+
+void ReproductorSpotify::alternarRepetir() {
+  uint8_t nuevo;
+  {
+    Candado c(mtx_);
+    nuevo = (comp_.repetir + 1) % 3;
+    comp_.repetir = nuevo;
+    version_++;
+  }
+  mandar(Orden::Repetir, nuevo);
+}
+
+M5Canvas* ReproductorSpotify::miniaturaLista(uint8_t i) {
+  return i < vista_.nListas ? imagenes.buscar(vista_.listas[i].imagenUrl, LADO_MINI) : nullptr;
+}
 
 M5Canvas* ReproductorSpotify::portada() {
   return vista_.hayPista ? imagenes.buscar(vista_.actual.imagenUrl, LADO_PORTADA) : nullptr;
@@ -367,6 +409,22 @@ void ReproductorSpotify::ejecutar(const Comando& c) {
       }
       break;
     case Orden::Dispositivos: consultarDispositivos(); return;
+    case Orden::Listas: consultarListas(); return;
+    case Orden::Lista:
+      if (usarSonos()) {
+        avisar("Spotify bloquea esta bocina: elige desde la app");
+        return;
+      }
+      ponerLista(c.texto);
+      return;
+    case Orden::Aleatorio:
+      r = api("PUT", String("/me/player/shuffle?state=") + (c.valor ? "true" : "false"), "", nullptr);
+      break;
+    case Orden::Repetir: {
+      const char* estados[] = {"off", "context", "track"};
+      r = api("PUT", String("/me/player/repeat?state=") + estados[c.valor % 3], "", nullptr);
+      break;
+    }
   }
   Serial.printf("orden %d -> HTTP %d (%lu ms)\n", (int)c.orden, r, millis() - t0);
   if (r == 403 && !reintentando_ && ultimoError_.indexOf("Restricted device") >= 0) {
@@ -446,6 +504,8 @@ void ReproductorSpotify::consultarEstado() {
   filtro["item"]["show"]["name"] = true;  // podcasts
   filtro["item"]["images"][0]["url"] = true;
   filtro["item"]["images"][0]["width"] = true;
+  filtro["shuffle_state"] = true;
+  filtro["repeat_state"] = true;
   JsonDocument doc;
   if (deserializeJson(doc, resp, DeserializationOption::Filter(filtro))) return;
 
@@ -479,6 +539,9 @@ void ReproductorSpotify::consultarEstado() {
   {
     Candado c(mtx_);
     comp_.reproduciendo = doc["is_playing"] | false;
+    comp_.aleatorio = doc["shuffle_state"] | false;
+    String rep = doc["repeat_state"] | "off";
+    comp_.repetir = rep == "context" ? 1 : rep == "track" ? 2 : 0;
     comp_.posMs = doc["progress_ms"] | 0;
     marcaPos_ = millis();
     // No pisar el volumen mientras el usuario lo mueve o Spotify aún no aplica el cambio
@@ -570,6 +633,138 @@ void ReproductorSpotify::consultarCola() {
   for (int i = 0; i < n; i++) comp_.cola[i] = nuevas[i];
   comp_.nCola = n;
   version_++;
+}
+
+// Pone a sonar una playlist o álbum (context_uri) o tus canciones guardadas ("me:gusta")
+void ReproductorSpotify::ponerLista(const String& uri) {
+  String cuerpo;
+  if (uri == "me:gusta") {
+    // "Tus Me gusta" no es una playlist: se mandan las últimas 50 canciones guardadas
+    String resp;
+    if (api("GET", "/me/tracks?limit=50", "", &resp) != 200) {
+      avisar("No pude leer tus Me gusta");
+      return;
+    }
+    JsonDocument filtro;
+    filtro["items"][0]["track"]["uri"] = true;
+    JsonDocument doc;
+    if (deserializeJson(doc, resp, DeserializationOption::Filter(filtro))) return;
+    cuerpo = "{\"uris\":[";
+    bool primero = true;
+    for (JsonObjectConst it : doc["items"].as<JsonArrayConst>()) {
+      const char* u = it["track"]["uri"] | "";
+      if (!*u) continue;
+      if (!primero) cuerpo += ",";
+      cuerpo += String("\"") + u + "\"";
+      primero = false;
+    }
+    cuerpo += "]}";
+  } else {
+    cuerpo = "{\"context_uri\":\"" + uri + "\"}";
+  }
+  uint32_t t0 = millis();
+  int r = api("PUT", "/me/player/play", cuerpo, nullptr);
+  Serial.printf("poner lista -> HTTP %d (%lu ms)\n", r, millis() - t0);
+  if (r == 404) avisar("Abre Spotify en algún dispositivo");
+  else if (r == 403) avisar("Spotify no permitió esa acción");
+  else if (r < 0) avisar("Sin conexión con Spotify");
+  proximaConsulta_ = millis() + 500;
+}
+
+void ReproductorSpotify::consultarListas() {
+  ElementoLista nuevas[24];
+  uint8_t n = 0;
+
+  // 1) Recientes: los últimos contextos (playlists y álbumes) que sonaron
+  String resp;
+  if (api("GET", "/me/player/recently-played?limit=30", "", &resp) == 200) {
+    JsonDocument filtro;
+    filtro["items"][0]["context"]["uri"] = true;
+    filtro["items"][0]["context"]["type"] = true;
+    filtro["items"][0]["track"]["album"]["name"] = true;
+    filtro["items"][0]["track"]["album"]["images"][0]["url"] = true;
+    filtro["items"][0]["track"]["album"]["images"][0]["width"] = true;
+    filtro["items"][0]["track"]["artists"][0]["name"] = true;
+    JsonDocument doc;
+    if (!deserializeJson(doc, resp, DeserializationOption::Filter(filtro))) {
+      String vistos[3];
+      uint8_t nr = 0;
+      for (JsonObjectConst it : doc["items"].as<JsonArrayConst>()) {
+        if (nr >= 3) break;
+        String uri = it["context"]["uri"] | "";
+        String tipo = it["context"]["type"] | "";
+        if (!uri.length() || (tipo != "playlist" && tipo != "album")) continue;
+        bool repetido = false;
+        for (int k = 0; k < nr; k++) repetido |= vistos[k] == uri;
+        if (repetido) continue;
+        ElementoLista x;
+        x.uri = uri;
+        if (tipo == "album") {
+          x.nombre = it["track"]["album"]["name"] | "";
+          x.detalle = String("Álbum · ") + (it["track"]["artists"][0]["name"] | "");
+          x.imagenUrl = elegirImagen(it["track"]["album"]["images"], 64, x.imagenAncho);
+        } else {  // playlist: pedir su nombre y su imagen
+          String r2;
+          String id = uri.substring(uri.lastIndexOf(':') + 1);
+          if (api("GET", "/playlists/" + id + "?fields=name,images", "", &r2) != 200) continue;
+          JsonDocument d2;
+          if (deserializeJson(d2, r2)) continue;
+          x.nombre = d2["name"] | "";
+          x.detalle = "Playlist";
+          x.imagenUrl = elegirImagen(d2["images"], 64, x.imagenAncho);
+        }
+        if (!x.nombre.length()) continue;
+        vistos[nr++] = uri;
+        if (n == 0) {
+          nuevas[n].encabezado = true;
+          nuevas[n++].nombre = "RECIENTES";
+        }
+        nuevas[n++] = x;
+      }
+    }
+  }
+
+  // 2) Tus playlists (primero "Tus Me gusta")
+  nuevas[n].encabezado = true;
+  nuevas[n++].nombre = "TUS PLAYLISTS";
+  nuevas[n].nombre = "Tus Me gusta ♥";
+  nuevas[n].detalle = "Canciones guardadas";
+  nuevas[n].uri = "me:gusta";
+  nuevas[n].c1 = 0x2B3A67;
+  nuevas[n++].c2 = 0xFF8A3D;
+  if (api("GET", "/me/playlists?limit=20", "", &resp) == 200) {
+    JsonDocument filtro;
+    filtro["items"][0]["name"] = true;
+    filtro["items"][0]["uri"] = true;
+    filtro["items"][0]["images"][0]["url"] = true;
+    filtro["items"][0]["images"][0]["width"] = true;
+    filtro["items"][0]["items"]["total"] = true;   // nombre desde febrero de 2026
+    filtro["items"][0]["tracks"]["total"] = true;  // nombre anterior
+    JsonDocument doc;
+    if (!deserializeJson(doc, resp, DeserializationOption::Filter(filtro))) {
+      for (JsonObjectConst it : doc["items"].as<JsonArrayConst>()) {
+        if (n >= 24) break;
+        String uri = it["uri"] | "";
+        bool repetida = false;
+        for (int k = 0; k < n; k++) repetida |= nuevas[k].uri == uri;
+        if (!uri.length() || repetida) continue;
+        ElementoLista& x = nuevas[n++];
+        x.nombre = it["name"] | "";
+        x.uri = uri;
+        int total = it["items"]["total"] | (it["tracks"]["total"] | -1);
+        x.detalle = total >= 0 ? String(total) + " canciones" : String("Playlist");
+        x.imagenUrl = elegirImagen(it["images"], 64, x.imagenAncho);
+      }
+    }
+  }
+
+  for (int i = 0; i < n; i++)
+    if (nuevas[i].imagenUrl.length()) imagenes.pedir(nuevas[i].imagenUrl, nuevas[i].imagenAncho, LADO_MINI, 8);
+  Candado c(mtx_);
+  for (int i = 0; i < n; i++) comp_.listas[i] = nuevas[i];
+  comp_.nListas = n;
+  version_++;
+  Serial.printf("Mis playlists: %u elementos\n", n);
 }
 
 void ReproductorSpotify::consultarDispositivos() {
