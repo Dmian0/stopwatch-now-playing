@@ -2,6 +2,10 @@
 
 Newest first. Each entry is a change tested on the watch (see the commits for details).
 
+## 2026-12-13 · v0.1 released
+
+- [v0.1](https://github.com/Dmian0/stopwatch-now-playing/releases/tag/v0.1) with prebuilt firmware (tested as a fresh install).
+
 ## 2026-12-13 · English, Settings and faster artwork
 
 - **English by default**, with **Language (English / Español)** in Settings: watch screens, notices, demo tour

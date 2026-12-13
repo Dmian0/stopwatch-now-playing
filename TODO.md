@@ -7,8 +7,7 @@ to [CHANGELOG.md](CHANGELOG.md).
 
 - **GitHub and Claude Code notifications** on the watch (original goal): PRs, issues and Claude Code session
   alerts. Not designed yet: decide what to show and where it comes from (probably through a service).
-- **Release v0.1** on GitHub with release notes and a prebuilt firmware, and a **LinkedIn post** pointing to the
-  AI install guide (`docs/INSTALL_WITH_AI.md`).
+- **LinkedIn post** pointing to the release and the one-line AI install.
 
 ## To investigate
 
