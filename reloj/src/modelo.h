@@ -53,6 +53,7 @@ struct EstadoReproduccion {
   uint8_t nListas = 0;
   bool aleatorio = false;
   uint8_t repetir = 0;  // 0 no, 1 la lista, 2 la canción
+  bool modoBloqueado = false;  // dispositivo restringido (Sonos): aleatorio/repetir solo desde la app de Spotify
 };
 
 class Reproductor {

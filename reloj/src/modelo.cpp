@@ -21,7 +21,7 @@ const ListaDemo LISTAS[] = {
     {false, "Para correr", "Playlist", 0x0F4C45, 0x9BE3C8},
     {false, "Kilómetro cero", "Álbum · Banda Norte", 0x5B1E2D, 0xF28C8C},
     {true, "TUS PLAYLISTS", "", 0, 0},
-    {false, "Tus Me gusta ♥", "412 canciones", 0x2B3A67, 0xFF8A3D},
+    {false, "Tus Me gusta ♥", "412 canciones", 0x2B3A67, 0x1ED760},
     {false, "Viaje en carretera", "58 canciones", 0x3A2B5B, 0xC9A7FF},
     {false, "Concentración", "120 canciones", 0x1F3B2D, 0xA7E3B5},
     {false, "Domingo en casa", "34 canciones", 0x4A3520, 0xF2C14E},

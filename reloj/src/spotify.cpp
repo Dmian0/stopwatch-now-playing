@@ -220,6 +220,10 @@ void ReproductorSpotify::alternarAleatorio() {
   bool nuevo;
   {
     Candado c(mtx_);
+    if (comp_.modoBloqueado) {
+      aviso_ = "Con Sonos, cámbialo en la app de Spotify";
+      return;
+    }
     nuevo = !comp_.aleatorio;
     comp_.aleatorio = nuevo;
     version_++;
@@ -231,6 +235,10 @@ void ReproductorSpotify::alternarRepetir() {
   uint8_t nuevo;
   {
     Candado c(mtx_);
+    if (comp_.modoBloqueado) {
+      aviso_ = "Con Sonos, cámbialo en la app de Spotify";
+      return;
+    }
     nuevo = (comp_.repetir + 1) % 3;
     comp_.repetir = nuevo;
     version_++;
@@ -419,19 +427,6 @@ void ReproductorSpotify::ejecutar(const Comando& c) {
       return;
     case Orden::Aleatorio:
     case Orden::Repetir:
-      if (usarSonos()) {  // Spotify bloquea el Sonos: el modo se cambia directo en la bocina
-        bool al;
-        uint8_t re;
-        {
-          Candado k(mtx_);
-          al = comp_.aleatorio;
-          re = comp_.repetir;
-        }
-        r = sonos.fijarModo(sonosIdx_, al, re);
-        Serial.printf("Sonos modo aleatorio=%d repetir=%u -> HTTP %d\n", al, re, r);
-        if (r != 200) avisar("La bocina Sonos no respondió");
-        return;
-      }
       if (c.orden == Orden::Aleatorio) {
         r = api("PUT", String("/me/player/shuffle?state=") + (c.valor ? "true" : "false"), "", nullptr);
         break;
@@ -550,12 +545,7 @@ void ReproductorSpotify::consultarEstado() {
     if (sonosIdx_ >= 0) Serial.printf("Control directo por Sonos: grupo de %s\n", sonos.grupos[sonosIdx_].nombres[0].c_str());
   }
   int volSonos = -1;
-  bool alSonos = false, modoSonos = false;
-  uint8_t reSonos = 0;
-  if (usarSonos()) {
-    volSonos = sonos.leerVolumen(sonosIdx_);
-    modoSonos = sonos.leerModo(sonosIdx_, alSonos, reSonos);
-  }
+  if (usarSonos()) volSonos = sonos.leerVolumen(sonosIdx_);
   bool cambio;
   {
     Candado c(mtx_);
@@ -563,10 +553,9 @@ void ReproductorSpotify::consultarEstado() {
     comp_.aleatorio = doc["shuffle_state"] | false;
     String rep = doc["repeat_state"] | "off";
     comp_.repetir = rep == "context" ? 1 : rep == "track" ? 2 : 0;
-    if (modoSonos) {  // con Sonos, el modo real lo tiene la bocina
-      comp_.aleatorio = alSonos;
-      comp_.repetir = reSonos;
-    }
+    // Con un Sonos (Spotify Connect) el modo lo controla Spotify, que bloquea el dispositivo para la API, y la
+    // bocina acepta SetPlayMode pero lo ignora (probado: responde 200 y sigue en NORMAL)
+    comp_.modoBloqueado = dispRestringido_;
     comp_.posMs = doc["progress_ms"] | 0;
     marcaPos_ = millis();
     // No pisar el volumen mientras el usuario lo mueve o Spotify aún no aplica el cambio
@@ -756,7 +745,7 @@ void ReproductorSpotify::consultarListas() {
   nuevas[n].detalle = "Canciones guardadas";
   nuevas[n].uri = "me:gusta";
   nuevas[n].c1 = 0x2B3A67;
-  nuevas[n++].c2 = 0xFF8A3D;
+  nuevas[n++].c2 = 0x1ED760;
   if (api("GET", "/me/playlists?limit=20", "", &resp) == 200) {
     JsonDocument filtro;
     filtro["items"][0]["name"] = true;

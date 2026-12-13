@@ -190,28 +190,6 @@ int Sonos::fijarVolumen(int g, int v) {
               nullptr);
 }
 
-int Sonos::fijarModo(int g, bool aleatorio, uint8_t repetir) {
-  if (g < 0 || g >= n) return -1;
-  // Modos de AVTransport en Sonos (como SoCo: PLAY_MODES)
-  const char* modo = aleatorio ? (repetir == 2 ? "SHUFFLE_REPEAT_ONE" : repetir == 1 ? "SHUFFLE" : "SHUFFLE_NOREPEAT")
-                               : (repetir == 2 ? "REPEAT_ONE" : repetir == 1 ? "REPEAT_ALL" : "NORMAL");
-  return soap(grupos[g].coordinadora, "/MediaRenderer/AVTransport/Control", "AVTransport", "SetPlayMode",
-              String("<InstanceID>0</InstanceID><NewPlayMode>") + modo + "</NewPlayMode>", nullptr);
-}
-
-bool Sonos::leerModo(int g, bool& aleatorio, uint8_t& repetir) {
-  if (g < 0 || g >= n) return false;
-  String resp;
-  if (soap(grupos[g].coordinadora, "/MediaRenderer/AVTransport/Control", "AVTransport", "GetTransportSettings",
-           "<InstanceID>0</InstanceID>", &resp) != 200)
-    return false;
-  String m = entreEtiquetas(resp, "PlayMode");
-  if (!m.length()) return false;
-  aleatorio = m.startsWith("SHUFFLE");
-  repetir = m.endsWith("REPEAT_ONE") ? 2 : (m == "REPEAT_ALL" || m == "SHUFFLE") ? 1 : 0;
-  return true;
-}
-
 int Sonos::leerVolumen(int g) {
   if (g < 0 || g >= n) return -1;
   String resp;

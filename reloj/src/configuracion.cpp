@@ -85,14 +85,14 @@ String pagina(const String& titulo, const String& cuerpo) {
          "#333;border-radius:12px;background:#1a1a1c;color:#f2f2f2;font-size:16px;padding:12px}"
          ".red{display:flex;align-items:center;gap:10px;border:1px solid "
          "#333;border-radius:12px;padding:12px;background:#1a1a1c;margin-bottom:6px}"
-         ".red input{accent-color:#FF8A3D;width:18px;height:18px}"
-         ".btn{display:block;width:100%;box-sizing:border-box;border:none;border-radius:999px;background:#FF8A3D;"
+         ".red input{accent-color:#1ED760;width:18px;height:18px}"
+         ".btn{display:block;width:100%;box-sizing:border-box;border:none;border-radius:999px;background:#1ED760;"
          "color:#111;font-size:16px;font-weight:700;padding:15px;text-align:center;text-decoration:none}"
          ".sec{background:#2a2a2c;color:#f2f2f2}"
          ".ayuda{border:1px solid #333;border-radius:14px;padding:14px;background:#161618;font-size:14px;color:#bdbdbd;"
          "display:flex;flex-direction:column;gap:8px}"
          ".ayuda b{color:#f2f2f2}"
-         ".ej{font:500 13px/1.4 ui-monospace,Menlo,monospace;color:#FF8A3D;word-break:break-all}"
+         ".ej{font:500 13px/1.4 ui-monospace,Menlo,monospace;color:#1ED760;word-break:break-all}"
          ".ok{color:#9BE3C8}.err{color:#f28c8c}"
          "</style></head><body><main><div class='marca'>STOPWATCH NOW PLAYING</div>" +
          cuerpo + "</main></body></html>";
@@ -202,7 +202,7 @@ void Configuracion::paginaInicio() {
       "<div><span class='lab'>Elige tu red WiFi</span>" +
       redesVistas_ +
       "<input type='text' name='otra' placeholder='Nombre de otra red (opcional)'>"
-      "<a href='/redes' style='color:#FF8A3D;font-size:14px'>Buscar redes otra vez</a></div>"
+      "<a href='/redes' style='color:#1ED760;font-size:14px'>Buscar redes otra vez</a></div>"
       "<div><label for='clave'>Contraseña de la red</label>"
       "<input type='password' id='clave' name='clave' placeholder='Si es la misma red de antes, puedes dejarla vacía'>"
       "</div>" +

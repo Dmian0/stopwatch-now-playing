@@ -34,16 +34,18 @@ class Pantalla {
                        bool resaltarOrilla, int boton = 0);
   void dibujarFinTutorial();
   // Fin del recorrido: 0 = seguir en el demo, 1 = salir, -1 = nada
+  // Zonas de toque más grandes hacia abajo: en la parte baja de la pantalla los toques caen 25-40 px
+  // por debajo del botón dibujado (medido en el registro: "Salir", dibujado en y=382, recibió toques en y=408-452)
   int botonFinTutorial(int16_t x, int16_t y) const {
-    if (abs(x - 234) > 130) return -1;
-    if (abs(y - 318) < 26) return 0;
-    if (abs(y - 382) < 26) return 1;
+    if (abs(x - 234) > 140) return -1;
+    if (y >= 290 && y < 356) return 0;
+    if (y >= 356 && y <= 466) return 1;
     return -1;
   }
   void superponerReconfig(float fraccion);
   void superponerAviso(const String& txt) { avisoAbajo(txt); }
   void enviar();
-  bool tocaBotonDemo(int16_t x, int16_t y) const { return abs(x - 234) < 90 && abs(y - 388) < 34; }
+  bool tocaBotonDemo(int16_t x, int16_t y) const { return abs(x - 234) < 100 && y >= 358 && y <= 466; }
   // Pantalla de opciones: 0 = solo WiFi, 1 = configurar todo, 2 = regresar, -1 = ninguna
   int botonOpcion(int16_t x, int16_t y) const {
     if (abs(x - 234) > 155) return -1;

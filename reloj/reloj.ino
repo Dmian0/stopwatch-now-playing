@@ -199,14 +199,18 @@ void manejar(const EventoEntrada& ev) {
         }
       } else if (ui.vista == Vista::Listas) {
         int chip = pantalla.chipListaEn(ev.x, ev.y);
+        // El aviso se calcula con el valor NUEVO (el estado en pantalla se actualiza en la siguiente vuelta)
+        bool bloqueado = rep.estado().modoBloqueado;  // con Sonos el propio reproductor avisa
         if (chip == 0) {
+          bool nuevo = !rep.estado().aleatorio;
           rep.alternarAleatorio();
-          avisar(rep.estado().aleatorio ? "Aleatorio activado" : "Aleatorio desactivado");
+          if (!bloqueado) avisar(nuevo ? "Aleatorio activado" : "Aleatorio desactivado");
           vibrar();
         } else if (chip == 1) {
+          uint8_t nuevo = (rep.estado().repetir + 1) % 3;
           rep.alternarRepetir();
           const char* t[] = {"Repetir desactivado", "Repetir la lista", "Repetir la canción"};
-          avisar(t[rep.estado().repetir % 3]);
+          if (!bloqueado) avisar(t[nuevo]);
           vibrar();
         } else {
           int i = pantalla.elementoListaEn(ev.y, rep.estado(), ui.desplazamiento);
