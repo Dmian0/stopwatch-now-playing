@@ -2,9 +2,13 @@
 
 Convierte el **M5Stack StopWatch** (ESP32-S3, pantalla AMOLED redonda táctil) en un mini tablero de música: portada, canción, artista y progreso, controlado con gestos, una rueda de volumen y los dos botones del reloj. Funciona con Spotify.
 
-> **Estado (en desarrollo):** funciona con Spotify (canción, portada, cola, me gusta, play/pausa, siguiente/anterior, volumen, cambiar dispositivo) y controla bocinas **Sonos directo por la red local**. Pendiente: configuración desde el celular. Sin configurar, el reloj arranca en modo demo.
+> **Estado (en desarrollo):** funciona con Spotify (canción, portada, cola, me gusta, play/pausa, siguiente/anterior, volumen, cambiar dispositivo) y controla bocinas **Sonos directo por la red local**. Se configura **desde el celular, sin computadora** (WiFi + inicio de sesión en Spotify con códigos QR).
 
 Proyecto independiente: no está afiliado ni respaldado por Spotify ni por M5Stack.
+
+## 🤖 Instálalo con tu agente de IA
+
+¿Prefieres no hacerlo a mano? En **[docs/INSTALAR_CON_IA.md](docs/INSTALAR_CON_IA.md)** hay un prompt listo para copiar y pegar en tu agente de IA (por ejemplo, Claude Code). El agente instala las herramientas, compila y sube el firmware a tu reloj, y te guía en los pasos que solo tú puedes hacer: crear tu app de Spotify, poner el reloj en modo descarga y escanear los QR.
 
 ## Qué hace
 
@@ -26,6 +30,7 @@ Tres vistas, que se cambian deslizando ↑ / ↓ (los puntos de la izquierda mar
 |---|---|---|---|
 | **G1** | Pausa / play | Me gusta ♥ | Siguiente vista |
 | **G2** | Siguiente | Anterior | Bloquear / desbloquear el táctil |
+| **G1 + G2** | | | Tres segundos: volver a la configuración (WiFi o cuenta) |
 
 Cada acción confirma con una vibración corta.
 
@@ -77,17 +82,19 @@ Para restaurarlo: `$ESPTOOL --port /dev/cu.usbmodem* write-flash 0 respaldo_fabr
 herramientas/subir.sh
 ```
 
-**6. Da un clic al botón de encendido** para que arranque. La pantalla aparece a los ~1.5 s. Sin configurar, verás el modo demo.
+**6. Da un clic al botón de encendido** para que arranque. Verás **"Configura tu reloj"** con un código QR (y un botón **"Ver demo"** con un recorrido que explica cada gesto y botón).
 
-**7. Crea tu app de Spotify:** en el [Developer Dashboard](https://developer.spotify.com/dashboard) haz clic en *Create app* y pon un nombre, una descripción y el Redirect URI `http://127.0.0.1:8888/callback`. Guarda la app y copia su **Client ID**. El Client Secret no se usa.
+**7. Crea tu app de Spotify:** en el [Developer Dashboard](https://developer.spotify.com/dashboard) haz clic en *Create app*, ponle nombre y descripción, y en **Redirect URIs** agrega `https://dmian0.github.io/stopwatch-now-playing/callback.html`. Guarda y copia el **Client ID** (el Client Secret no se usa). Más detalle, con un ejemplo, en [docs/INSTALAR_CON_IA.md](docs/INSTALAR_CON_IA.md#crear-tu-app-de-spotify-ejemplo-con-datos-inventados).
 
-**8. Configura el reloj** (con el reloj encendido y conectado por USB):
+**8. Configura desde el celular:**
+1. Escanea el QR del reloj con la cámara: el celular se une a la red del reloj (`StopWatch-XXXX`) y se abre su página.
+2. Elige tu red WiFi (2.4 GHz), escribe la contraseña y pega tu Client ID.
+3. El reloj se conecta y muestra un segundo QR. Con el celular en tu red de casa, escanéalo y toca **Iniciar sesión con Spotify**.
+4. Al aceptar en Spotify, el celular y el reloj muestran **"¡Listo!"**.
 
-```sh
-python3 herramientas/configurar.py
-```
+Para cambiar de WiFi o de cuenta: mantén **G1 + G2** tres segundos.
 
-El script te pide tus redes WiFi, abre el navegador para que inicies sesión en Spotify y guarda todo **en la memoria del reloj**. Nada queda en archivos del proyecto. Opciones: `--solo-wifi` y `--solo-spotify`.
+**Alternativa por USB (desde la computadora):** `python3 herramientas/configurar.py` pide las redes, abre el navegador para iniciar sesión y guarda todo en el reloj. Requiere agregar también `http://127.0.0.1:8888/callback` como Redirect URI. Opciones: `--solo-wifi` y `--solo-spotify`.
 
 ## Estructura
 
@@ -98,10 +105,19 @@ reloj/                     firmware (Arduino)
   src/entrada.*            táctil (rueda, deslizar, toque, mantener) y botones
   src/pantalla.*           dibujo de las vistas
   src/modelo.*             estado de reproducción + ReproductorDemo (datos de prueba)
-  src/secretos.ejemplo.h   plantilla de WiFi y Spotify (copiar a secretos.h)
+  src/configuracion.*      modo configuración: red propia, portal cautivo, inicio de sesión PKCE
+  src/spotify.*            Spotify Web API (tarea de red en el núcleo 0)
+  src/sonos.*              control local de bocinas Sonos (UPnP)
+  src/imagenes.*           caché y descarga de portadas
+  src/ajustes.*            configuración guardada en la memoria del reloj (NVS)
   src/fuentes/             Inter y Space Grotesk convertidas a VLW (OFL)
+docs/
+  callback.html            página puente de GitHub Pages para el inicio de sesión
+  INSTALAR_CON_IA.md       guía y prompt para instalar con un agente de IA
 herramientas/
   subir.sh                 compila y sube al reloj
+  configurar.py            configuración alternativa por USB
+  hacer_certificados.sh    regenera el paquete de autoridades raíz
   hacer_fuentes.py         regenera las fuentes (requiere Pillow)
 pruebas/
   BarGraph/                ejemplo oficial de M5GFX
@@ -139,7 +155,6 @@ pruebas/
 
 ## Pendientes e ideas
 
-- **Configurar desde el celular, sin computadora:** el reloj crea su propia red WiFi y muestra un QR; desde el celular se elige la red, se escribe la contraseña y se inicia sesión en Spotify. El Redirect URI sería una página en GitHub Pages que reenvía la respuesta de Spotify al reloj por la red local.
 - **"Modo Sonos" (para evaluar):** mandar la música al Sonos con su cuenta propia de Spotify (ver el experimento de arriba) y, mientras suene así, leer título, artista y portada **del Sonos** (`GetPositionInfo`) en lugar de Spotify. Se perdería la cola de Spotify, "Me gusta" y que la app de Spotify sepa qué suena. Pros: el reloj podría mandar música al Sonos. Contras: una segunda forma de funcionar dentro del reloj.
 - Release v0.1.
 
