@@ -120,6 +120,7 @@ docs/
 herramientas/
   subir.sh                 compila y sube al reloj
   configurar.py            configuración alternativa por USB
+  leer_registro.py         guarda el registro del reloj (puerto USB) en un archivo
   hacer_certificados.sh    regenera el paquete de autoridades raíz
   hacer_fuentes.py         regenera las fuentes (requiere Pillow)
 pruebas/
@@ -156,11 +157,12 @@ pruebas/
 - **Limitaciones:** el iPhone no acepta cambios de volumen por la API.
 - **Lección aprendida:** Spotify responde `204 No Content` al transferir y al cambiar el volumen. Leer el cuerpo de una respuesta 204 con `HTTPClient::getString()` bloquea hasta que se cierra la conexión (el bucle de lectura no tiene límite de tiempo), y eso atoraba la red del reloj por minutos. No leer el cuerpo en respuestas 204.
 
-## Pendientes e ideas
+## Para quien quiera contribuir
 
-- **Sonos: aleatorio, repetir y poner playlists.** No se puede por la vía actual: Spotify bloquea el Sonos y la bocina acepta `SetPlayMode` pero lo ignora cuando suena por Spotify Connect (probado). Hoy el reloj los muestra atenuados y avisa. La única vía es el "modo Sonos" de abajo.
-- **"Modo Sonos" (para evaluar):** mandar la música al Sonos con su cuenta propia de Spotify (ver el experimento de arriba) y, mientras suene así, leer título, artista y portada **del Sonos** (`GetPositionInfo`) en lugar de Spotify. Se perdería la cola de Spotify, "Me gusta" y que la app de Spotify sepa qué suena. Pros: el reloj podría mandar música al Sonos. Contras: una segunda forma de funcionar dentro del reloj.
-- Release v0.1.
+- [CLAUDE.md](CLAUDE.md): guía para trabajar el proyecto (también para agentes de IA): flujo, reglas y trampas conocidas.
+- [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): cómo está hecho el firmware y por qué.
+- [PENDIENTES.md](PENDIENTES.md): lo que falta e ideas.
+- [CHANGELOG.md](CHANGELOG.md): historial de cambios.
 
 ## Licencia
 
