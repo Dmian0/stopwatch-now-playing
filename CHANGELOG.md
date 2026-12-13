@@ -1,48 +1,52 @@
-# Historial de cambios
+# Changelog
 
-Lo más reciente arriba. Cada entrada corresponde a un cambio probado en el reloj (ver los commits para el detalle).
+Newest first. Each entry is a change tested on the watch (see the commits for details).
 
-## 2026-12-13 · Ajustes y portadas más rápidas
+## 2026-12-13 · English, Settings and faster artwork
 
-- **Ajustes** (G1 + G2 → Ajustes): atenuar la pantalla tras 15 s / 30 s / 1 min / 5 min (baja el brillo, no
-  se apaga; el primer toque solo la despierta), brillo, vibración y color principal (verde, azul, rojo,
-  amarillo, morado, naranja). (`03c1e08`)
-- **Portadas más rápidas:** se reutiliza la imagen ya descargada para el otro tamaño y no se pide dos veces;
-  la portada grande pasó de ~0.9 s a ~0.4-0.7 s en modo Sonos. (`4063455`)
+- **English by default**, with **Language (English / Español)** in Settings: watch screens, notices, demo tour
+  and phone setup pages. Texts measured with the real fonts. (`468d4a8`)
+- **USB screenshots:** `CFG CAPTURA` + `herramientas/captura.py` save exactly what the screen shows. (`468d4a8`)
+- Dark text on colored buttons showed navy blue (an `int` color was read as RGB565). (`e10db68`)
+- **Settings** (G1 + G2 → Settings): dim the screen after 15 s / 30 s / 1 min / 5 min (lowers brightness, the
+  first touch only wakes it), brightness, vibration and accent color. (`03c1e08`)
+- **Faster album art:** reuse the downloaded image for the other size and never request it twice; the big
+  cover went from ~0.9 s to ~0.4-0.7 s in Sonos mode. (`4063455`)
+- Docs translated to English; the AI install is now a one-line prompt.
 
-## 2026-12-12 · Modo Sonos y ajustes finos
+## 2026-12-12 · Sonos mode and fine tuning
 
-- **Modo Sonos:** el Sonos reproduce con su propia cuenta de Spotify y el reloj le pregunta todo a la bocina
-  (canción, portada, cola, volumen, aleatorio, repetir). Se entra desde "Sonando en" o "Mis playlists"; al
-  elegir otro dispositivo la música sigue ahí por Spotify. Etiqueta "SONOS". (`037f9ae`)
-- Portadas del Sonos (llegaban sin tamaño) y corrección de toques en la parte baja de la pantalla. (`7e82081`)
-- Aleatorio sin falsos cambios (la orden lleva el valor elegido), "A continuación" se actualiza al cambiar el
-  aleatorio, y nuevo orden de vistas: canción, a continuación, mis playlists, sonando en. (`e0738ab`, `7baee4d`)
+- **Sonos mode:** the Sonos plays with its own Spotify account and the watch reads everything from the speaker
+  (song, art, queue, volume, shuffle, repeat). Enter from *Playing on* or *My playlists*; picking another device
+  moves the music back to Spotify. "SONOS" badge. (`037f9ae`)
+- Sonos artwork (arrived without a length) and lower-screen touch correction. (`7e82081`)
+- Shuffle without false toggles (the command carries the chosen value), *Up next* refreshes after shuffle, new
+  view order: song, up next, my playlists, playing on. (`e0738ab`, `7baee4d`)
 
-## 2026-12-12 · Playlists, demo, batería y color
+## 2026-12-12 · Playlists, demo, battery and color
 
-- **Mis playlists:** recientes, "Tus Me gusta" y tus playlists, con aleatorio y repetir; permisos nuevos de
-  Spotify para leerlas. (`d5d7d79`, `32bad98`)
-- **Batería** en pantalla y en el registro. (`9e35fdf`)
-- **Demo con recorrido** de 7 pasos (más rápido: pantalla propia), marcas de G1/G2 en la orilla y pantalla
-  "¡Terminaste!" con seguir/salir. (`9f6f051`, `32bad98`)
-- **Opciones al reconfigurar:** cambiar solo el WiFi, configurar todo o regresar. (`1c7e0d1`)
-- **Verde de Spotify** como color principal; aleatorio/repetir atenuados con Sonos por Connect. (`d9eee6f`)
+- **My playlists:** recent, Liked Songs and your playlists, with shuffle and repeat; new Spotify scopes to read
+  them. (`d5d7d79`, `32bad98`)
+- **Battery** on screen and in the log. (`9e35fdf`)
+- **Demo with a 7-step tour** (faster: its own screen), G1/G2 marks on the edge and a "You're done!" screen.
+  (`9f6f051`, `32bad98`)
+- **Setup options:** change Wi-Fi only, set up everything or go back. (`1c7e0d1`)
+- **Spotify green** as accent color; shuffle/repeat dimmed with Sonos via Connect. (`d9eee6f`)
 
-## 2026-12-12 · Configuración desde el celular
+## 2026-12-12 · Phone setup
 
-- El reloj crea su red WiFi, muestra QR y un portal para elegir red y Client ID; el inicio de sesión de
-  Spotify (PKCE) pasa por la página puente de GitHub Pages. G1+G2 para reconfigurar. (`6fcddbd`, `3eb3bae`)
-- Guía para instalar con un agente de IA (`docs/INSTALAR_CON_IA.md`). (`aaeefa9`)
+- The watch creates its own Wi-Fi, shows a QR and a portal to pick the network and Client ID; Spotify login
+  (PKCE) goes through the GitHub Pages bridge page. G1+G2 to reconfigure. (`6fcddbd`, `3eb3bae`)
+- Guide to install with an AI agent. (`aaeefa9`)
 
-## 2026-12-12 · Sonos y estabilidad
+## 2026-12-12 · Sonos and stability
 
-- Control directo de Sonos por la red local (Spotify lo bloquea para su API); Sonos en "Sonando en". (`0dedc49`, `1688cf9`)
-- **Arreglo del reloj "trabado":** no leer el cuerpo de respuestas 204 de Spotify. (`0dedc49`)
-- Caché de imágenes, rueda de volumen en la orilla, límites de tiempo TLS. (`0dedc49`)
-- Experimento documentado: un Sonos puede reproducir con su propia cuenta, pero Spotify no lo ve. (`e99e961`)
+- Direct Sonos control over the local network (Spotify blocks it in its API); Sonos in *Playing on*. (`0dedc49`, `1688cf9`)
+- **Fix for the "frozen" watch:** never read the body of Spotify's 204 responses. (`0dedc49`)
+- Image cache, edge volume wheel, TLS timeouts. (`0dedc49`)
+- Documented experiment: a Sonos can play with its own account, but Spotify doesn't see it. (`e99e961`)
 
-## 2026-12-12 · Primeras versiones
+## 2026-12-12 · First versions
 
-- Conexión con Spotify: estado, portada, cola, me gusta, controles y dispositivos; configuración por USB. (`1af8f16`)
-- Interfaz completa con datos de prueba: vistas, gestos, botones, vibración, fuentes con acentos. (`96fa47a`)
+- Spotify connection: state, art, queue, like, controls and devices; USB setup. (`1af8f16`)
+- Full UI with demo data: views, gestures, buttons, vibration, fonts with accents. (`96fa47a`)

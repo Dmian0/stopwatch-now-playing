@@ -1,82 +1,87 @@
-# StopWatch Now Playing — guía para agentes
+# StopWatch Now Playing — guide for agents
 
-Firmware (Arduino, C++) para el **M5Stack StopWatch** (ESP32-S3, AMOLED redonda táctil) que lo convierte en un
-tablero de música: Spotify por su Web API y bocinas Sonos por la red local. Configuración desde el celular.
+Firmware (Arduino, C++) for the **M5Stack StopWatch** (ESP32-S3, round touch AMOLED) that turns it into a music
+remote: Spotify through its Web API and Sonos speakers over the local network. Setup from the phone.
 
-Lee también: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) (cómo está hecho), [PENDIENTES.md](PENDIENTES.md)
-(qué falta) y [CHANGELOG.md](CHANGELOG.md) (qué se hizo). El [README](README.md) es para personas usuarias.
+Also read: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (how it's built), [TODO.md](TODO.md) (what's missing)
+and [CHANGELOG.md](CHANGELOG.md) (what was done). The [README](README.md) is for users. If you are installing the
+project for someone, follow [docs/INSTALL_WITH_AI.md](docs/INSTALL_WITH_AI.md).
 
-## Cómo se trabaja en este proyecto
+## How we work on this project
 
-- **Idioma:** todo en español (código, comentarios, commits, documentos y conversación).
-- **El dueño no escribe código.** El agente programa; al dueño se le pregunta solo por funciones, diseño y
-  decisiones de producto. Las decisiones técnicas las toma el agente, explicándolas en lenguaje simple.
-- **Antes de programar algo visual**, mostrar una **vista previa en HTML** (un artifact/canvas de claude.ai) y
-  esperar su visto bueno. Los textos del reloj se **miden con las fuentes reales** antes de subir (ver abajo).
-- **No subir nada al reloj sin OK explícito.** Pedir que lo ponga en modo descarga y avisar qué probar.
-- **Un commit + push por cada cambio probado en el reloj** y confirmado por el dueño. Lo no probado se queda
-  en commits locales. Commits **sin** `Co-Authored-By` ni atribución a Claude. El repo usa el correo
-  `noreply` de GitHub (configurado en `git config` local; no cambiarlo).
-- **Nunca datos personales en el repo** (es público): ni Client ID, ni nombres de redes WiFi, ni IPs de la
-  casa, ni nombres de la persona. Revisar antes de cada commit, por ejemplo:
-  `git ls-files | xargs grep -lE "<client id>|<red wifi>|<ip de casa>|<nombre>"` (con los valores reales, sin escribirlos en archivos).
-- **Sub-agentes:** preguntar antes con qué modelo lanzarlos (Haiku para tareas mecánicas, Sonnet cuando hace
-  falta criterio). Darles el **síntoma y los datos**, nunca la conclusión.
-- **Diagnóstico:** no proponer arreglos sin demostrar la causa. Preguntar qué estaba haciendo la persona,
-  probar primero su pista, reproducir su caso real, un cambio a la vez, y tratar el dato que contradice la
-  hipótesis como la pista principal. Ejemplo real: el reloj se "trababa" y se culpó al WiFi por un patrón de
-  tiempo; la persona dijo que pasaba al cambiar de bocina, y la causa era la respuesta 204 (ver trampas).
+- **Language:** talk to the person in their language. Docs, commit messages and UI text in English (the UI
+  also has Spanish, via `TX("español", "English")` in `textos.h`). Code identifiers and comments are in Spanish.
+- **The owner doesn't write code.** The agent programs; ask the owner only about features, design and product
+  decisions. Make technical decisions yourself and explain them in plain words.
+- **Before building anything visual**, show an **HTML preview** (a claude.ai artifact/canvas) and wait for
+  approval. **Measure watch texts with the real fonts** before flashing (see below), in both languages.
+- **Never flash the watch without an explicit OK.** Ask the person to put it in download mode and say what to test.
+- **One commit + push per change tested on the watch** and confirmed by the owner. Untested changes stay in
+  local commits. Commits **without** `Co-Authored-By` or any attribution to Claude. The repo uses the GitHub
+  `noreply` email (set in the local `git config`; don't change it).
+- **Never personal data in the repo** (it's public): no Client ID, Wi-Fi names, home IPs or names. Check before
+  each commit, e.g. `git ls-files | xargs grep -lE "<client id>|<wifi name>|<home ip>|<name>"` (with the real
+  values, without writing them to files). Screenshots for docs: use the demo for playlists and devices.
+- **Sub-agents:** ask first which model to use (Haiku for mechanical work, Sonnet when judgment is needed).
+  Give them the **symptom and the data**, never your conclusion.
+- **Diagnosis:** don't propose fixes without proving the cause. Ask what the person was doing, test their hint
+  first, reproduce their real case, change one thing at a time, and treat the data point that contradicts your
+  hypothesis as the main clue. Real example: the watch "froze" and the Wi-Fi was blamed because of a timing
+  pattern; the person said it happened when switching speakers, and the cause was the 204 response (see traps).
 
-## Compilar, subir y leer el registro
+## Build, flash and read the log
 
-- Herramientas: `arduino-cli`, core `m5stack:esp32` 3.3.10, M5Unified 0.3.1, M5GFX 0.3.1, ArduinoJson 7.4.3.
-  Placa (FQBN): `m5stack:esp32:m5stack_stopwatch`.
-- **Compilar y subir:** `herramientas/subir.sh` (compila `reloj/` con `DebugLevel=warn` y sube).
-  Solo compilar: `arduino-cli compile -b m5stack:esp32:m5stack_stopwatch:DebugLevel=warn --output-dir reloj/build reloj`.
-- **Modo descarga (lo hace la persona):** con USB, mantener el botón de encendido ~2 s hasta que el LED verde
-  **parpadee** (LED fijo = encendido normal). **Después de subir, un clic al botón de encendido** para
-  arrancar: el reinicio automático deja el reloj en modo descarga.
-- **Registro:** `python3 herramientas/leer_registro.py 600 registro.txt` (en segundo plano) y revisar con
-  `grep`. El firmware imprime: eventos de gestos, órdenes con código HTTP y milisegundos, errores de Spotify
-  con su cuerpo, `rendimiento:` cada 2 s (tiempo de cuadro, batería), cambios de dispositivo, Sonos.
-  **No** abrir el puerto moviendo DTR/RTS: reinicia el chip en modo descarga.
-- Respaldo del firmware de fábrica: carpeta `respaldo_fabrica/` (fuera de git). Leer la flash con
-  `esptool --no-stub` (con stub se cuelga cerca de 0x210000).
+- Tools: `arduino-cli`, core `m5stack:esp32` 3.3.10, M5Unified 0.3.1, M5GFX 0.3.1, ArduinoJson 7.4.3.
+  Board (FQBN): `m5stack:esp32:m5stack_stopwatch`.
+- **Build and flash:** `herramientas/subir.sh` (builds `reloj/` with `DebugLevel=warn` and uploads).
+  Build only: `arduino-cli compile -b m5stack:esp32:m5stack_stopwatch:DebugLevel=warn --output-dir reloj/build reloj`.
+- **Download mode (the person does it):** on USB, hold the power button ~2 s until the green LED **blinks**
+  (solid LED = normal power on). **After flashing, one click on the power button** to start: the auto reset
+  leaves the watch in download mode.
+- **Log:** `python3 herramientas/leer_registro.py 600 registro.txt` (in the background) and check it with
+  `grep`. The firmware prints gesture events, commands with HTTP code and milliseconds, Spotify errors with
+  their body, `rendimiento:` every 2 s (frame time, battery), device changes, Sonos, album-art timings.
+  **Don't** open the port toggling DTR/RTS: it reboots the chip into download mode.
+- **Screenshot:** `python3 herramientas/captura.py name.png --circulo` (needs Pillow; run without `-I`).
+  Stop the log reader first: only one program can use the port.
+- Factory firmware backup: `respaldo_fabrica/` (git-ignored). Read flash with `esptool --no-stub` (with the
+  stub it hangs near 0x210000).
 
-## Trampas conocidas (cada una costó horas)
+## Known traps (each one cost hours)
 
-| Síntoma | Causa y regla |
+| Symptom | Cause and rule |
 |---|---|
-| Pantalla negra al arrancar, táctil y botones sí funcionan | Esperar ~1.5 s antes de `M5.begin()` (el chip de energía no alimentó la pantalla: M5GFX registra `power_on stopped`) |
-| Pantalla negra aunque se dibuja | La pantalla usa memoria intermedia: llamar `M5.Display.display()` tras `pushSprite` |
-| El reloj se traba si está conectado por USB sin nadie leyendo | `Serial.setTxTimeoutMs(0)`; si no, cada mensaje espera hasta ~2 s |
-| Órdenes atoradas minutos, luego se cae el WiFi y salen órdenes viejas | **No leer el cuerpo de respuestas 204** (`HTTPClient::getString()` espera hasta que se cierre la conexión; Spotify responde 204 al transferir y al cambiar volumen) |
-| Conexión segura que tarda minutos | Por defecto el saludo TLS espera 120 s y cada lectura 30 s: usar `setHandshakeTimeout(6)` y `setTimeout(6000)` |
-| Bocina Sonos: 403 "Restricted device" | Spotify no acepta órdenes para Sonos ni lo lista en `/me/player/devices`: el reloj lo controla por UPnP (puerto 1400) a la **coordinadora** del grupo |
-| Sonos ignora aleatorio/repetir (responde 200) | Con Spotify Connect (fuente `x-sonos-vli`) los maneja Spotify. Solo funcionan en **modo Sonos** (cola propia, `x-rincon-queue`) |
-| Portadas del Sonos no aparecen | Llegan `chunked`, sin tamaño: leer con `HTTPClient::writeToStream` |
-| Aleatorio "se marca y se desmarca" | La orden debe llevar el valor elegido al tocar; no leerlo al ejecutarla (una consulta lo pisa) |
-| Toques en la parte baja no entran | Caen 25-40 px por debajo de lo dibujado: `corregirY()` en `entrada.cpp` (21 % de la distancia al centro) |
-| Deslizamientos se registran como toques | Cuadros lentos = el táctil se lee poco. Medir con `rendimiento:`; no oscurecer la pantalla píxel por píxel en cada cuadro |
-| Texto cortado o caracteres en blanco | Medir el ancho con las fuentes VLW (ver abajo); los caracteres fuera de `CHARSET` de `herramientas/hacer_fuentes.py` no existen |
-| 403 "Insufficient client scope" | Falta un permiso en `ALCANCES` (`configuracion.cpp` y `herramientas/configurar.py`); hay que volver a iniciar sesión |
-| Reinicios "Brownout detector was triggered" | Sin causa confirmada (pasó con batería al 100 % y USB). Vigilar `rendimiento:` (voltaje) |
+| Black screen at boot, touch and buttons work | Wait ~1.5 s before `M5.begin()` (the power chip hadn't powered the display: M5GFX logs `power_on stopped`) |
+| Black screen although it draws | The display is buffered: call `M5.Display.display()` after `pushSprite` |
+| Watch freezes when on USB with nobody reading | `Serial.setTxTimeoutMs(0)`; otherwise each message waits up to ~2 s |
+| Commands stuck for minutes, then Wi-Fi drops and old commands fire | **Never read the body of 204 responses** (`HTTPClient::getString()` waits until the connection closes; Spotify answers 204 to transfer and volume) |
+| Secure connection takes minutes | By default the TLS handshake waits 120 s and each read 30 s: use `setHandshakeTimeout(6)` and `setTimeout(6000)` |
+| Sonos: 403 "Restricted device" | Spotify doesn't accept commands for Sonos nor lists it in `/me/player/devices`: the watch controls it over UPnP (port 1400) through the group **coordinator** |
+| Sonos ignores shuffle/repeat (answers 200) | With Spotify Connect (source `x-sonos-vli`) Spotify handles them. They only work in **Sonos mode** (own queue, `x-rincon-queue`) |
+| Sonos artwork doesn't show | It arrives `chunked`, without length: read with `HTTPClient::writeToStream` |
+| Shuffle "toggles on and off" | The command must carry the value chosen on tap; don't read it when executing (a poll overwrites it) |
+| Taps on the lower part don't register | They land 25-40 px below what's drawn: `corregirY()` in `entrada.cpp` (21 % of the distance to the center) |
+| Swipes register as taps | Slow frames = touch read too rarely. Measure with `rendimiento:`; don't dim the screen pixel by pixel every frame |
+| Cut text or blank characters | Measure width with the VLW fonts (see below); characters outside `CHARSET` in `herramientas/hacer_fuentes.py` don't exist |
+| Dark text shows navy blue | `setTextColor(0x111111)` with an `int` is read as RGB565: use a `uint32_t` constant (`TINTA`) |
+| 403 "Insufficient client scope" | A permission is missing in `ALCANCES` (`configuracion.cpp` and `herramientas/configurar.py`); log in again |
+| "Brownout detector was triggered" resets | No confirmed cause (happened at 100 % battery and on USB). Watch `rendimiento:` (voltage) |
 
-## Spotify y Sonos: lo esencial
+## Spotify and Sonos: the essentials
 
-- Cada usuario usa **su propia app** de Spotify (tier Personal: máx. 5 usuarios, dueño con Premium).
-  Inicio de sesión PKCE sin Client Secret. Redirect URI: `https://dmian0.github.io/stopwatch-now-playing/callback.html`
-  (página puente en `docs/`, GitHub Pages) y `http://127.0.0.1:8888/callback` para el script de USB.
-- Cambios de la API de 2026 verificados en la [guía de febrero](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
-  y el [changelog de diciembre](https://developer.spotify.com/documentation/web-api/references/changes/december-2026):
-  "Me gusta" es `PUT/DELETE /me/library?uris=`; en playlists `tracks` pasó a `items`. Verificar contra la
-  documentación antes de usar un endpoint nuevo.
-- Sonos: descubrimiento SSDP, topología con `GetZoneGroupState`, órdenes y volumen de grupo a la
-  coordinadora, `Previous` con error 701 → reiniciar canción. Modo Sonos = ShareLink (como SoCo).
+- Each user uses **their own Spotify app** (Personal tier: max 5 users, owner with Premium). PKCE login without
+  Client Secret. Redirect URI: `https://dmian0.github.io/stopwatch-now-playing/callback.html` (bridge page in
+  `docs/`, GitHub Pages) and `http://127.0.0.1:8888/callback` for the USB script.
+- 2026 API changes verified in the [February guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
+  and the [December changelog](https://developer.spotify.com/documentation/web-api/references/changes/december-2026):
+  Like is `PUT/DELETE /me/library?uris=`; in playlists `tracks` became `items`. Check the documentation before
+  using a new endpoint.
+- Sonos: SSDP discovery, topology with `GetZoneGroupState`, commands and group volume to the coordinator,
+  `Previous` with error 701 → restart the song. Sonos mode = ShareLink (like SoCo).
 
-## Medir textos antes de subir
+## Measuring texts before flashing
 
-Las fuentes son VLW generadas con `herramientas/hacer_fuentes.py` (Inter y Space Grotesk). Para medir un
-texto, leer los anchos de avance del `.h` correspondiente en `reloj/src/fuentes/` y sumarlos (formato VLW:
-encabezado de 24 bytes y 28 bytes por glifo, big-endian; el 4.º entero es el avance). La pantalla es redonda:
-cerca del borde de arriba o de abajo cabe menos.
+Fonts are VLW generated with `herramientas/hacer_fuentes.py` (Inter and Space Grotesk). To measure a text, read
+the advance widths from the matching `.h` in `reloj/src/fuentes/` and add them up (VLW format: 24-byte header
+and 28 bytes per glyph, big-endian; the 4th integer is the advance). The screen is round: less fits near the
+top and bottom edges. Check English and Spanish.
