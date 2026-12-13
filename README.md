@@ -12,11 +12,14 @@ Proyecto independiente: no está afiliado ni respaldado por Spotify ni por M5Sta
 
 ## Qué hace
 
-Tres vistas, que se cambian deslizando ↑ / ↓ (los puntos de la izquierda marcan cuál está activa):
+Cuatro vistas, que se cambian deslizando ↑ / ↓ (los puntos de la izquierda marcan cuál está activa):
 
 1. **Reproduciendo:** portada, título, artista y tiempo. El progreso es un anillo alrededor del borde.
 2. **A continuación:** las siguientes 3 canciones; toca una para reproducirla.
 3. **Sonando en:** tus dispositivos (bocina, computadora, teléfono); toca uno para pasar la música ahí.
+4. **Mis playlists:** lo que escuchaste recientemente, "Tus Me gusta" y tus playlists, con miniatura. Toca una para ponerla a sonar. Arriba, botones de aleatorio y repetir.
+
+Arriba al centro se ve la **batería** (verde con rayo al cargar, roja debajo de 15 %). Sin configurar, el reloj ofrece un **demo con recorrido** que explica cada gesto y botón.
 
 | En la pantalla | Acción |
 |---|---|
@@ -155,6 +158,7 @@ pruebas/
 
 ## Pendientes e ideas
 
+- **Sonos: aleatorio, repetir y poner playlists.** No se puede por la vía actual: Spotify bloquea el Sonos y la bocina acepta `SetPlayMode` pero lo ignora cuando suena por Spotify Connect (probado). Hoy el reloj los muestra atenuados y avisa. La única vía es el "modo Sonos" de abajo.
 - **"Modo Sonos" (para evaluar):** mandar la música al Sonos con su cuenta propia de Spotify (ver el experimento de arriba) y, mientras suene así, leer título, artista y portada **del Sonos** (`GetPositionInfo`) en lugar de Spotify. Se perdería la cola de Spotify, "Me gusta" y que la app de Spotify sepa qué suena. Pros: el reloj podría mandar música al Sonos. Contras: una segunda forma de funcionar dentro del reloj.
 - Release v0.1.
 
