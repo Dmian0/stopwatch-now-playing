@@ -11,6 +11,7 @@
 #include "src/modelo.h"
 #include "src/pantalla.h"
 #include "src/spotify.h"
+#include "src/textos.h"
 
 Pantalla pantalla;
 Entrada entrada;
@@ -35,17 +36,28 @@ uint32_t listoDesde = 0;
 struct PasoTutorial {
   const char* titulo;
   const char* texto;  // hasta tres renglones separados con '\n'
+  const char* tituloEn;
+  const char* textoEn;
   Evento esperado1, esperado2, esperado3;
   bool orilla;
 };
 const PasoTutorial TUTORIAL[] = {
-    {"Gira desde la orilla", "Sube o baja el volumen,\ncomo una rueda", Evento::Giro, Evento::Giro, Evento::Giro, true},
-    {"Toca la pantalla", "Pausa o reanuda\nla música", Evento::Toque, Evento::Toque, Evento::Toque, false},
-    {"Mantén el dedo", "Guarda la canción\nen tus Me gusta", Evento::Mantener, Evento::Mantener, Evento::Mantener, false},
-    {"Desliza a los lados", "← siguiente canción\n→ anterior", Evento::DeslizaIzq, Evento::DeslizaDer, Evento::DeslizaDer, false},
-    {"Desliza arriba o abajo", "Cambia de vista: canción,\ncola, playlists\ny bocinas", Evento::DeslizaArriba, Evento::DeslizaAbajo, Evento::DeslizaAbajo, false},
-    {"Botón G1", "Clic: pausa o play\nDoble: me gusta ♥\nMantener: cambiar vista", Evento::G1Clic, Evento::G1Doble, Evento::G1Mantener, false},
-    {"Botón G2", "Clic: siguiente\nDoble: anterior\nMantener: bloquear táctil", Evento::G2Clic, Evento::G2Doble, Evento::G2Mantener, false},
+    {"Gira desde la orilla", "Sube o baja el volumen,\ncomo una rueda", "Turn from the edge",
+     "Raise or lower the volume,\nlike a wheel", Evento::Giro, Evento::Giro, Evento::Giro, true},
+    {"Toca la pantalla", "Pausa o reanuda\nla música", "Tap the screen", "Pause or resume\nthe music", Evento::Toque,
+     Evento::Toque, Evento::Toque, false},
+    {"Mantén el dedo", "Guarda la canción\nen tus Me gusta", "Hold your finger", "Save the song\nto your Liked Songs",
+     Evento::Mantener, Evento::Mantener, Evento::Mantener, false},
+    {"Desliza a los lados", "← siguiente canción\n→ anterior", "Swipe sideways", "← next song\n→ previous",
+     Evento::DeslizaIzq, Evento::DeslizaDer, Evento::DeslizaDer, false},
+    {"Desliza arriba o abajo", "Cambia de vista: canción,\ncola, playlists\ny bocinas", "Swipe up or down",
+     "Switch views: song,\nqueue, playlists\nand speakers", Evento::DeslizaArriba, Evento::DeslizaAbajo,
+     Evento::DeslizaAbajo, false},
+    {"Botón G1", "Clic: pausa o play\nDoble: me gusta ♥\nMantener: cambiar vista", "Button G1",
+     "Click: pause or play\nDouble: like ♥\nHold: switch view", Evento::G1Clic, Evento::G1Doble,
+     Evento::G1Mantener, false},
+    {"Botón G2", "Clic: siguiente\nDoble: anterior\nMantener: bloquear táctil", "Button G2",
+     "Click: next\nDouble: previous\nHold: lock touch", Evento::G2Clic, Evento::G2Doble, Evento::G2Mantener, false},
 };
 constexpr int PASOS_TUTORIAL = sizeof(TUTORIAL) / sizeof(TUTORIAL[0]);
 int pasoTutorial = PASOS_TUTORIAL;  // PASOS_TUTORIAL = terminado
@@ -94,14 +106,14 @@ void cambiarVista(int d) {
 
 void playPausa() {
   rep.playPausa();
-  avisar(rep.estado().reproduciendo ? "Play" : "Pausa");
+  avisar(rep.estado().reproduciendo ? "Play" : TX("Pausa", "Pause"));
   vibrar();
 }
-void siguiente() { rep.siguiente(); avisar("Siguiente"); vibrar(); }
-void anterior() { rep.anterior(); avisar("Anterior"); vibrar(); }
+void siguiente() { rep.siguiente(); avisar(TX("Siguiente", "Next")); vibrar(); }
+void anterior() { rep.anterior(); avisar(TX("Anterior", "Previous")); vibrar(); }
 void meGusta() {
   rep.alternarMeGusta();
-  avisar(rep.estado().meGusta ? "Guardada en Me gusta" : "Quitada de Me gusta");
+  avisar(rep.estado().meGusta ? TX("Guardada en Me gusta", "Saved to Liked Songs") : TX("Quitada de Me gusta", "Removed from Liked Songs"));
   vibrar(60);
 }
 
@@ -113,7 +125,7 @@ void manejar(const EventoEntrada& ev) {
     if (ev.tipo != Evento::Toque) return;
     int b = pantalla.botonAjustes(ev.x, ev.y);
     if (b < 0) return;
-    if (b == 5) {  // Listo: volver al tablero
+    if (b == 6) {  // Listo: volver al tablero (reiniciar aplica el idioma en todo)
       ajustes.marcarConfiguracion(false);
       vibrar();
       delay(150);
@@ -130,6 +142,7 @@ void manejar(const EventoEntrada& ev) {
       ajustes.color = (ajustes.color + 1) % Ajustes::N_COLORES;
       pantalla.fijarColorPrincipal(ajustes.colorPrincipal());
     }
+    if (b == 5) ajustes.idioma = ajustes.idioma == Ajustes::IDIOMA_ES ? Ajustes::IDIOMA_EN : Ajustes::IDIOMA_ES;
     ajustes.guardarPreferencias();
     vibrar();
     sucio = true;
@@ -204,7 +217,7 @@ void manejar(const EventoEntrada& ev) {
   // Con el táctil bloqueado solo responden los botones
   bool esTactil = ev.tipo <= Evento::Giro;
   if (ui.bloqueado && esTactil) {
-    if (ev.tipo == Evento::Toque) avisar("Bloqueado · mantén G2");
+    if (ev.tipo == Evento::Toque) avisar(TX("Bloqueado · mantén G2", "Locked · hold G2"));
     return;
   }
 
@@ -241,12 +254,13 @@ void manejar(const EventoEntrada& ev) {
         if (chip == 0) {
           bool nuevo = !rep.estado().aleatorio;
           rep.alternarAleatorio();
-          if (!bloqueado) avisar(nuevo ? "Aleatorio activado" : "Aleatorio desactivado");
+          if (!bloqueado) avisar(nuevo ? TX("Aleatorio activado", "Shuffle on") : TX("Aleatorio desactivado", "Shuffle off"));
           vibrar();
         } else if (chip == 1) {
           uint8_t nuevo = (rep.estado().repetir + 1) % 3;
           rep.alternarRepetir();
-          const char* t[] = {"Repetir desactivado", "Repetir la lista", "Repetir la canción"};
+          const char* t[] = {TX("Repetir desactivado", "Repeat off"), TX("Repetir la lista", "Repeat playlist"),
+                             TX("Repetir la canción", "Repeat song")};
           if (!bloqueado) avisar(t[nuevo]);
           vibrar();
         } else {
@@ -262,7 +276,7 @@ void manejar(const EventoEntrada& ev) {
         int f = pantalla.filaEn(ui.vista, ev.y, rep.estado().nDispositivos, ui.desplazamiento);
         if (f >= 0) {
           rep.elegirDispositivo(f);
-          avisar("Pasando a " + rep.estado().dispositivos[f].nombre);
+          avisar(TX("Pasando a ", "Switching to ") + rep.estado().dispositivos[f].nombre);
           vibrar();
         }
       }
@@ -279,7 +293,7 @@ void manejar(const EventoEntrada& ev) {
     case Evento::G2Doble: anterior(); break;
     case Evento::G2Mantener:
       ui.bloqueado = !ui.bloqueado;
-      avisar(ui.bloqueado ? "Táctil bloqueado" : "Táctil desbloqueado");
+      avisar(ui.bloqueado ? TX("Táctil bloqueado", "Touch locked") : TX("Táctil desbloqueado", "Touch unlocked"));
       vibrar(80);
       break;
     default: break;
@@ -434,8 +448,9 @@ void loop() {
     } else if (modo == Modo::Demo && pasoTutorial < PASOS_TUTORIAL && ahora >= tutorialPausaHasta) {
       const PasoTutorial& p = TUTORIAL[pasoTutorial];
       int boton = pasoTutorial == 5 ? 1 : pasoTutorial == 6 ? 2 : 0;  // pasos de G1 y G2: marcar el botón
-      pantalla.dibujarTutorial(pasoTutorial + 1, PASOS_TUTORIAL, p.titulo, p.texto, "Inténtalo para seguir", p.orilla,
-                               boton);
+      bool es = ajustes.idioma == Ajustes::IDIOMA_ES;
+      pantalla.dibujarTutorial(pasoTutorial + 1, PASOS_TUTORIAL, es ? p.titulo : p.tituloEn, es ? p.texto : p.textoEn,
+                               TX("Inténtalo para seguir", "Try it to continue"), p.orilla, boton);
       if (ahora < ui.avisoHasta) pantalla.superponerAviso(ui.aviso);
     } else {
       pantalla.dibujar(rep, ui, ahora);

@@ -30,6 +30,9 @@ class Ajustes {
   uint8_t brillo = 1;         // índice en BRILLOS
   bool vibracion = true;
   uint8_t color = 0;          // índice en COLORES
+  static constexpr uint8_t IDIOMA_EN = 0, IDIOMA_ES = 1;
+  uint8_t idioma = IDIOMA_EN;  // inglés por defecto
+  bool capturaPedida = false;  // 'CFG CAPTURA' por USB: mandar la pantalla
   void guardarPreferencias();
   uint32_t msAtenuar() const;
   uint8_t valorBrillo() const;
@@ -37,6 +40,7 @@ class Ajustes {
   const char* textoTiempo() const;
   const char* textoBrillo() const;
   const char* textoColor() const;
+  const char* textoIdioma() const { return idioma == IDIOMA_ES ? "Español" : "English"; }
 
   // Atiende líneas "CFG ..." que llegan por el puerto serie. Devuelve true si pidió reiniciar.
   bool atenderSerie();

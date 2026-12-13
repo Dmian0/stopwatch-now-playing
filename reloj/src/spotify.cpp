@@ -10,6 +10,7 @@
 #include "certificados.h"
 #include "imagenes.h"
 #include "sonos.h"
+#include "textos.h"
 
 namespace {
 const char* API = "https://api.spotify.com/v1";
@@ -75,7 +76,7 @@ String elegirImagen(JsonArrayConst imagenes, int deseado, int16_t& ancho) {
 void ReproductorSpotify::iniciar() {
   mtx_ = xSemaphoreCreateMutex();
   cola_ = xQueueCreate(16, sizeof(Comando));
-  comp_.mensaje = "Conectando a WiFi…";
+  comp_.mensaje = TX("Conectando a WiFi…", "Connecting to Wi-Fi…");
   version_++;
   xTaskCreatePinnedToCore(tarea, "spotify", 16384, this, 1, nullptr, 0);
 }
@@ -149,7 +150,7 @@ void ReproductorSpotify::anterior() { mandar(Orden::Anterior); }
 void ReproductorSpotify::cambiarVolumen(int delta) {
   Candado c(mtx_);
   if (!volumenDisponible_) {
-    aviso_ = "Este dispositivo no permite volumen";
+    aviso_ = TX("Este dispositivo no permite volumen", "No volume on this device");
     return;
   }
   if (volObjetivo_ < 0 && abs(delta) > 10) delta = delta > 0 ? 10 : -10;  // nunca saltos bruscos
@@ -196,7 +197,7 @@ void ReproductorSpotify::elegirDispositivo(uint8_t i) {
       if (comp_.dispositivos[i].activo) return;
       int g = comp_.dispositivos[i].id.substring(6).toInt();
       for (int k = 0; k < comp_.nDispositivos; k++) comp_.dispositivos[k].activo = (k == i);
-      aviso_ = "Llevando la música al Sonos…";
+      aviso_ = TX("Llevando la música al Sonos…", "Moving music to Sonos…");
       version_++;
       Comando cmd{Orden::LlevarASonos, g, {0}, millis()};
       xQueueSend(cola_, &cmd, 0);
@@ -228,7 +229,7 @@ void ReproductorSpotify::alternarAleatorio() {
   {
     Candado c(mtx_);
     if (comp_.modoBloqueado) {
-      aviso_ = "Con Sonos, cámbialo en la app de Spotify";
+      aviso_ = TX("Con Sonos, cámbialo en la app de Spotify", "Change it in the Spotify app");
       return;
     }
     nuevo = !comp_.aleatorio;
@@ -246,7 +247,7 @@ void ReproductorSpotify::alternarRepetir() {
   {
     Candado c(mtx_);
     if (comp_.modoBloqueado) {
-      aviso_ = "Con Sonos, cámbialo en la app de Spotify";
+      aviso_ = TX("Con Sonos, cámbialo en la app de Spotify", "Change it in the Spotify app");
       return;
     }
     nuevo = (comp_.repetir + 1) % 3;
@@ -278,7 +279,7 @@ bool ReproductorSpotify::asegurarWifi() {
   {
     Candado c(mtx_);
     if (!comp_.hayPista) {
-      comp_.mensaje = "Conectando a WiFi…";
+      comp_.mensaje = TX("Conectando a WiFi…", "Connecting to Wi-Fi…");
       version_++;
     }
   }
@@ -294,7 +295,7 @@ bool ReproductorSpotify::asegurarWifi() {
     return true;
   }
   Candado c(mtx_);
-  comp_.mensaje = "Sin WiFi · revisa tus redes";
+  comp_.mensaje = TX("Sin WiFi · revisa tus redes", "No Wi-Fi · check your networks");
   version_++;
   return false;
 }
@@ -314,7 +315,7 @@ bool ReproductorSpotify::renovarToken() {
     if (codigo == 400 || codigo == 401) {
       Candado c(mtx_);
       comp_.hayPista = false;
-      comp_.mensaje = "Sesión vencida · corre configurar.py";
+      comp_.mensaje = TX("Sesión vencida · mantén G1 + G2", "Session expired · hold G1 + G2");
       version_++;
     }
     return false;
@@ -403,7 +404,7 @@ void ReproductorSpotify::ejecutar(const Comando& c) {
     if (r == 1701 && c.orden == Orden::Anterior) r = sonos.reiniciarCancion(gs);  // "anterior" no disponible
     if (r) {
       Serial.printf("Sonos orden %d -> HTTP %d (%lu ms)\n", (int)c.orden, r, millis() - t0);
-      if (r != 200) avisar("La bocina Sonos no respondió");
+      if (r != 200) avisar(TX("La bocina Sonos no respondió", "Sonos didn't respond"));
       proximaConsulta_ = millis() + 400;
       return;
     }
@@ -472,7 +473,7 @@ void ReproductorSpotify::ejecutar(const Comando& c) {
         r = sonos.fijarModo(grupoSonos_, al, re);
         pistaSonos_ = -1;  // volver a leer "A continuación" en la siguiente consulta
         Serial.printf("Sonos modo aleatorio=%d repetir=%u -> HTTP %d\n", al, re, r);
-        if (r != 200) avisar("La bocina Sonos no respondió");
+        if (r != 200) avisar(TX("La bocina Sonos no respondió", "Sonos didn't respond"));
         return;
       }
       if (c.orden == Orden::Aleatorio) {
@@ -498,10 +499,10 @@ void ReproductorSpotify::ejecutar(const Comando& c) {
       return;
     }
   }
-  if (r == 404) avisar("Abre Spotify en algún dispositivo");
-  else if (r == 403 && dispRestringido_) avisar("Spotify bloquea esta bocina");
-  else if (r == 403) avisar("Spotify no permitió esa acción");
-  else if (r < 0) avisar("Sin conexión con Spotify");
+  if (r == 404) avisar(TX("Abre Spotify en algún dispositivo", "Open Spotify on a device"));
+  else if (r == 403 && dispRestringido_) avisar(TX("Spotify bloquea esta bocina", "Spotify blocks this speaker"));
+  else if (r == 403) avisar(TX("Spotify no permitió esa acción", "Spotify didn't allow that"));
+  else if (r < 0) avisar(TX("Sin conexión con Spotify", "Can't reach Spotify"));
   // Dar tiempo a Spotify de aplicar el cambio antes de volver a preguntar
   proximaConsulta_ = millis() + 400;
 }
@@ -522,7 +523,7 @@ void ReproductorSpotify::enviarVolumenSiToca() {
   if (grupoDestino() >= 0) {
     int r = sonos.fijarVolumen(grupoDestino(), objetivo);
     Serial.printf("Sonos volumen %d -> HTTP %d (%lu ms)\n", objetivo, r, millis() - t0);
-    if (r != 200) avisar("La bocina Sonos no respondió");
+    if (r != 200) avisar(TX("La bocina Sonos no respondió", "Sonos didn't respond"));
     return;
   }
   int r = api("PUT", "/me/player/volume?volume_percent=" + String(objetivo), "", nullptr);
@@ -531,7 +532,7 @@ void ReproductorSpotify::enviarVolumenSiToca() {
     Candado c(mtx_);
     volumenDisponible_ = false;
     sinVolumenId_ = dispId_.length() ? dispId_ : dispNombre_;  // los restringidos no traen id
-    aviso_ = "Este dispositivo no permite volumen";
+    aviso_ = TX("Este dispositivo no permite volumen", "No volume on this device");
   }
 }
 
@@ -543,7 +544,7 @@ void ReproductorSpotify::consultarEstado() {
     Candado c(mtx_);
     comp_.hayPista = false;
     comp_.reproduciendo = false;
-    comp_.mensaje = "Nada sonando · pon música en Spotify";
+    comp_.mensaje = TX("Nada sonando · pon música en Spotify", "Nothing playing · play music on Spotify");
     version_++;
     return;
   }
@@ -637,7 +638,7 @@ void ReproductorSpotify::consultarEstado() {
     volumenDisponible_ = aceptaVolumen && volumenConocido_ && !rechazo;
     if (item.isNull()) {
       comp_.hayPista = false;
-      comp_.mensaje = "Sonando algo sin datos (¿anuncio?)";
+      comp_.mensaje = TX("Sonando algo sin datos (¿anuncio?)", "No song info · maybe an ad");
     } else {
       comp_.hayPista = true;
       comp_.mensaje = "";
@@ -718,7 +719,7 @@ void ReproductorSpotify::ponerLista(const String& uri) {
     // "Tus Me gusta" no es una playlist: se mandan las últimas 50 canciones guardadas
     String resp;
     if (api("GET", "/me/tracks?limit=50", "", &resp) != 200) {
-      avisar("No pude leer tus Me gusta");
+      avisar(TX("No pude leer tus Me gusta", "Couldn't load Liked Songs"));
       return;
     }
     JsonDocument filtro;
@@ -741,9 +742,9 @@ void ReproductorSpotify::ponerLista(const String& uri) {
   uint32_t t0 = millis();
   int r = api("PUT", "/me/player/play", cuerpo, nullptr);
   Serial.printf("poner lista -> HTTP %d (%lu ms)\n", r, millis() - t0);
-  if (r == 404) avisar("Abre Spotify en algún dispositivo");
-  else if (r == 403) avisar("Spotify no permitió esa acción");
-  else if (r < 0) avisar("Sin conexión con Spotify");
+  if (r == 404) avisar(TX("Abre Spotify en algún dispositivo", "Open Spotify on a device"));
+  else if (r == 403) avisar(TX("Spotify no permitió esa acción", "Spotify didn't allow that"));
+  else if (r < 0) avisar(TX("Sin conexión con Spotify", "Can't reach Spotify"));
   proximaConsulta_ = millis() + 500;
 }
 
@@ -777,7 +778,7 @@ void ReproductorSpotify::consultarListas() {
         x.uri = uri;
         if (tipo == "album") {
           x.nombre = it["track"]["album"]["name"] | "";
-          x.detalle = String("Álbum · ") + (it["track"]["artists"][0]["name"] | "");
+          x.detalle = String(TX("Álbum · ", "Album · ")) + (it["track"]["artists"][0]["name"] | "");
           x.imagenUrl = elegirImagen(it["track"]["album"]["images"], 64, x.imagenAncho);
         } else {  // playlist: pedir su nombre y su imagen
           String r2;
@@ -793,7 +794,7 @@ void ReproductorSpotify::consultarListas() {
         vistos[nr++] = uri;
         if (n == 0) {
           nuevas[n].encabezado = true;
-          nuevas[n++].nombre = "RECIENTES";
+          nuevas[n++].nombre = TX("RECIENTES", "RECENT");
         }
         nuevas[n++] = x;
       }
@@ -802,9 +803,9 @@ void ReproductorSpotify::consultarListas() {
 
   // 2) Tus playlists (primero "Tus Me gusta")
   nuevas[n].encabezado = true;
-  nuevas[n++].nombre = "TUS PLAYLISTS";
-  nuevas[n].nombre = "Tus Me gusta ♥";
-  nuevas[n].detalle = "Canciones guardadas";
+  nuevas[n++].nombre = TX("TUS PLAYLISTS", "YOUR PLAYLISTS");
+  nuevas[n].nombre = TX("Tus Me gusta ♥", "Liked Songs ♥");
+  nuevas[n].detalle = TX("Canciones guardadas", "Saved songs");
   nuevas[n].uri = "me:gusta";
   nuevas[n].c1 = 0x2B3A67;
   nuevas[n++].c2 = 0x1ED760;
@@ -828,7 +829,7 @@ void ReproductorSpotify::consultarListas() {
         x.nombre = it["name"] | "";
         x.uri = uri;
         int total = it["items"]["total"] | (it["tracks"]["total"] | -1);
-        x.detalle = total >= 0 ? String(total) + " canciones" : String("Playlist");
+        x.detalle = total >= 0 ? String(total) + TX(" canciones", " songs") : String("Playlist");
         x.imagenUrl = elegirImagen(it["images"], 64, x.imagenAncho);
       }
     }
@@ -880,7 +881,7 @@ bool ReproductorSpotify::consultarModoSonos() {
   {
     Candado c(mtx_);
     comp_.hayPista = es.titulo.length() > 0;
-    comp_.mensaje = comp_.hayPista ? "" : "Sonos sin canción";
+    comp_.mensaje = comp_.hayPista ? "" : TX("Sonos sin canción", "Sonos has no song");
     comp_.actual.titulo = es.titulo;
     comp_.actual.artista = es.artista;
     comp_.actual.duracionMs = es.durMs;
@@ -943,7 +944,7 @@ void ReproductorSpotify::llevarASonos(int g) {
   if (contextoActual_.startsWith("spotify:playlist:") || contextoActual_.startsWith("spotify:album:"))
     uris[n++] = contextoActual_;
   if (!n) {
-    avisar("No sé qué poner en el Sonos");
+    avisar(TX("No sé qué poner en el Sonos", "Nothing to send to Sonos"));
     return;
   }
   if (!usarSonos()) api("PUT", "/me/player/pause", "", nullptr);  // pausar donde sonaba (si no era el propio Sonos)
@@ -951,7 +952,7 @@ void ReproductorSpotify::llevarASonos(int g) {
   int r = sonos.reproducirSpotify(g, uris, n);
   Serial.printf("llevar al Sonos -> %d (%lu ms)\n", r, millis() - t0);
   if (r != 200) {
-    avisar("El Sonos no pudo reproducirla");
+    avisar(TX("El Sonos no pudo reproducirla", "Sonos couldn't play it"));
     return;
   }
   modoSonos_ = true;
@@ -968,7 +969,7 @@ void ReproductorSpotify::ponerEnSonos(int g, const String& uri) {
   if (uri == "me:gusta") {  // tus Me gusta: las últimas 30 canciones guardadas, una por una
     String resp;
     if (api("GET", "/me/tracks?limit=30", "", &resp) != 200) {
-      avisar("No pude leer tus Me gusta");
+      avisar(TX("No pude leer tus Me gusta", "Couldn't load Liked Songs"));
       return;
     }
     JsonDocument filtro;
@@ -984,7 +985,7 @@ void ReproductorSpotify::ponerEnSonos(int g, const String& uri) {
   int r = sonos.reproducirSpotify(g, uris, n);
   Serial.printf("playlist en el Sonos -> %d (%lu ms)\n", r, millis() - t0);
   if (r != 200) {
-    avisar("El Sonos no pudo reproducirla");
+    avisar(TX("El Sonos no pudo reproducirla", "Sonos couldn't play it"));
     return;
   }
   modoSonos_ = true;
@@ -1061,7 +1062,7 @@ void ReproductorSpotify::bucleRed() {
       if (esPlayPausa && hayOtroDespues) continue;
       if (millis() - pendientes[i].creado > 5000) {  // una orden vieja nunca debe mover la música
         Serial.printf("orden %d descartada: %lu ms de antigüedad\n", (int)pendientes[i].orden, millis() - pendientes[i].creado);
-        avisar("No se pudo enviar");
+        avisar(TX("No se pudo enviar", "Couldn't send"));
         continue;
       }
       ejecutar(pendientes[i]);

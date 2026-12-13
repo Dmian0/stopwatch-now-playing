@@ -11,6 +11,7 @@
 #include "ajustes.h"
 #include "certificados.h"
 #include "config.h"
+#include "textos.h"
 
 namespace {
 WebServer servidor(80);
@@ -70,9 +71,9 @@ String aleatorio(int largo, const char* alfabeto) {
 
 // Estilo común de las páginas (mismo diseño que la vista previa)
 String pagina(const String& titulo, const String& cuerpo) {
-  return String(
-             "<!doctype html><html lang='es'><head><meta charset='utf-8'>"
-             "<meta name='viewport' content='width=device-width,initial-scale=1'><title>") +
+  return String("<!doctype html><html lang='") + TX("es", "en") +
+         "'><head><meta charset='utf-8'>"
+         "<meta name='viewport' content='width=device-width,initial-scale=1'><title>" +
          titulo +
          "</title><style>"
          "body{margin:0;background:#0d0d0e;color:#f2f2f2;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe "
@@ -184,34 +185,38 @@ void Configuracion::paginaInicio() {
   String campoCliente =
       e_.soloWifi
           ? String("")
-          : "<div><label for='cliente'>Client ID de tu app de Spotify</label>"
-            "<input type='text' id='cliente' name='cliente' autocomplete='off' autocapitalize='off' value='" +
-                clienteActual +
-                "' placeholder='32 letras y números'></div>"
-                "<div class='ayuda'><b>¿Dónde lo encuentro?</b>"
-                "<span>Entra a developer.spotify.com con tu cuenta, abre la app que creaste y copia el <b>Client "
-                "ID</b>.</span>"
-                "<span>¿Aún no tienes app? Toca <b>Create app</b>: ponle un nombre y una descripción. Se ve "
-                "así:</span>"
-                "<span class='ej'>a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6</span></div>";
+          : String("<div><label for='cliente'>") + TX("Client ID de tu app de Spotify", "Your Spotify app's Client ID") +
+                "</label><input type='text' id='cliente' name='cliente' autocomplete='off' autocapitalize='off' "
+                "value='" +
+                clienteActual + "' placeholder='" + TX("32 letras y números", "32 letters and numbers") +
+                "'></div><div class='ayuda'><b>" + TX("¿Dónde lo encuentro?", "Where do I find it?") + "</b><span>" +
+                TX("Entra a developer.spotify.com con tu cuenta, abre la app que creaste y copia el <b>Client ID</b>.",
+                   "Go to developer.spotify.com with your account, open the app you created and copy its <b>Client "
+                   "ID</b>.") +
+                "</span><span>" +
+                TX("¿Aún no tienes app? Toca <b>Create app</b>: ponle un nombre y una descripción. Se ve así:",
+                   "No app yet? Tap <b>Create app</b> and give it a name and a description. It looks like this:") +
+                "</span><span class='ej'>a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6</span></div>";
   String cuerpo =
-      String(e_.soloWifi ? "<h1>Cambia la red WiFi</h1><p style='margin:0;color:#bdbdbd'>Tu sesión de Spotify se "
-                           "queda igual.</p>"
-                         : "<h1>Conecta tu reloj a internet</h1>") +
+      String(e_.soloWifi ? String("<h1>") + TX("Cambia la red WiFi", "Change the Wi-Fi network") +
+                               "</h1><p style='margin:0;color:#bdbdbd'>" +
+                               TX("Tu sesión de Spotify se queda igual.", "Your Spotify login stays the same.") + "</p>"
+                         : String("<h1>") + TX("Conecta tu reloj a internet", "Connect your watch to the internet") +
+                               "</h1>") +
       "<form method='post' action='/guardar' style='display:flex;flex-direction:column;gap:16px'>"
-      "<div><span class='lab'>Elige tu red WiFi</span>" +
-      redesVistas_ +
-      "<input type='text' name='otra' placeholder='Nombre de otra red (opcional)'>"
-      "<a href='/redes' style='color:#1ED760;font-size:14px'>Buscar redes otra vez</a></div>"
-      "<div><label for='clave'>Contraseña de la red</label>"
-      "<input type='password' id='clave' name='clave' placeholder='Si es la misma red de antes, puedes dejarla vacía'>"
-      "</div>" +
-      campoCliente +
-      "<button class='btn' type='submit'>Guardar y conectar</button></form>"
-      "<p style='font-size:13px;color:#8a8a8a;margin:0'>El reloj solo puede usar redes de 2.4 GHz. En el hotspot "
-      "del iPhone activa «Maximizar compatibilidad».</p>";
+      "<div><span class='lab'>" + TX("Elige tu red WiFi", "Choose your Wi-Fi network") + "</span>" + redesVistas_ +
+      "<input type='text' name='otra' placeholder='" + TX("Nombre de otra red (opcional)", "Another network's name (optional)") +
+      "'><a href='/redes' style='color:#1ED760;font-size:14px'>" + TX("Buscar redes otra vez", "Scan again") +
+      "</a></div><div><label for='clave'>" + TX("Contraseña de la red", "Network password") +
+      "</label><input type='password' id='clave' name='clave' placeholder='" +
+      TX("Si es la misma red de antes, puedes dejarla vacía", "Same network as before? You can leave it empty") +
+      "'></div>" + campoCliente + "<button class='btn' type='submit'>" + TX("Guardar y conectar", "Save and connect") +
+      "</button></form><p style='font-size:13px;color:#8a8a8a;margin:0'>" +
+      TX("El reloj solo puede usar redes de 2.4 GHz. En el hotspot del iPhone activa «Maximizar compatibilidad».",
+         "The watch can only use 2.4 GHz networks. On an iPhone hotspot, turn on “Maximize Compatibility”.") +
+      "</p>";
   if (e_.error.length()) cuerpo = "<p class='err' style='margin:0'>" + escaparHtml(e_.error) + "</p>" + cuerpo;
-  servidor.send(200, "text/html; charset=utf-8", pagina("Configura tu reloj", cuerpo));
+  servidor.send(200, "text/html; charset=utf-8", pagina(TX("Configura tu reloj", "Set up your watch"), cuerpo));
 }
 
 void Configuracion::paginaGuardar() {
@@ -227,8 +232,9 @@ void Configuracion::paginaGuardar() {
       if (ajustes.redes[i].nombre == red) clave = ajustes.redes[i].clave;
 
   String error;
-  if (!red.length()) error = "Elige una red WiFi.";
-  else if (cliente.length() != 32) error = "El Client ID debe tener 32 letras y números.";
+  if (!red.length()) error = TX("Elige una red WiFi.", "Choose a Wi-Fi network.");
+  else if (cliente.length() != 32)
+    error = TX("El Client ID debe tener 32 letras y números.", "The Client ID must have 32 letters and numbers.");
   if (error.length()) {
     e_.error = error;
     paginaInicio();
@@ -242,10 +248,14 @@ void Configuracion::paginaGuardar() {
   e_.paso = PasoConfig::Conectando;
   desde_ = millis();
   servidor.send(200, "text/html; charset=utf-8",
-                pagina("Conectando",
-                       "<h1>Conectando a «" + escaparHtml(red) +
-                           "»…</h1><p>Mira el reloj. Cuando muestre un código QR nuevo, conecta tu celular a tu "
-                           "red de casa y escanéalo.</p>"));
+                pagina(TX("Conectando", "Connecting"),
+                       String("<h1>") + TX("Conectando a «", "Connecting to “") + escaparHtml(red) + TX("»…", "”…") +
+                           "</h1><p>" +
+                           TX("Mira el reloj. Cuando muestre un código QR nuevo, conecta tu celular a tu red de casa y "
+                              "escanéalo.",
+                              "Look at the watch. When it shows a new QR code, connect your phone to your home Wi-Fi "
+                              "and scan it.") +
+                           "</p>"));
   delay(300);  // que la respuesta salga antes de cambiar la radio
   WiFi.disconnect(false);
   WiFi.begin(pendRed_.c_str(), pendClave_.c_str());
@@ -264,62 +274,74 @@ String Configuracion::urlAutorizar() {
 void Configuracion::paginaLogin() {
   if (e_.paso == PasoConfig::Listo) {
     servidor.send(200, "text/html; charset=utf-8",
-                  pagina("Listo", "<h1>¡Listo!</h1><p>Tu reloj ya está conectado a Spotify.</p>"));
+                  pagina(TX("Listo", "Done"), String("<h1>") + TX("¡Listo!", "All set!") + "</h1><p>" +
+                                                  TX("Tu reloj ya está conectado a Spotify.",
+                                                     "Your watch is now connected to Spotify.") +
+                                                  "</p>"));
     return;
   }
   String cuerpo =
-      "<h1>Conecta tu Spotify</h1>"
-      "<p class='ok' style='margin:0'>✓ Reloj conectado a «" +
-      escaparHtml(e_.redCasa) +
-      "»</p>"
-      "<div class='ayuda'><b>Solo la primera vez</b>"
-      "<span>Spotify necesita saber a qué página puede regresarte después de que inicias sesión. Avísale una "
-      "vez:</span>"
-      "<span>1. En developer.spotify.com abre <b>la app que creaste</b> → <b>Settings</b>.</span>"
-      "<span>2. En <b>Redirect URIs</b> pega esta dirección, toca <b>Add</b> y luego <b>Save</b>:</span>"
-      "<span class='ej' id='uri'>" REDIRECT_URI_PUENTE
-      "</span>"
-      "<button class='btn sec' type='button' "
-      "onclick=\"navigator.clipboard.writeText(document.getElementById('uri').textContent);this.textContent='Copiada ✓'\">"
-      "Copiar dirección</button>"
-      "<span style='font-size:13px;color:#8a8a8a'>Es la misma para todos: una página que solo te regresa a tu "
-      "reloj. No guarda nada.</span></div>"
-      "<a class='btn' href='" +
-      urlAutorizar() +
-      "'>Iniciar sesión con Spotify</a>"
-      "<p style='font-size:13px;color:#8a8a8a;margin:0;text-align:center'>Te llevará a Spotify para aceptar los "
-      "permisos.</p>";
-  servidor.send(200, "text/html; charset=utf-8", pagina("Conecta tu Spotify", cuerpo));
+      String("<h1>") + TX("Conecta tu Spotify", "Connect Spotify") + "</h1><p class='ok' style='margin:0'>" +
+      TX("✓ Reloj conectado a «", "✓ Watch connected to “") + escaparHtml(e_.redCasa) + TX("»", "”") +
+      "</p><div class='ayuda'><b>" + TX("Solo la primera vez", "First time only") + "</b><span>" +
+      TX("Spotify necesita saber a qué página puede regresarte después de que inicias sesión. Avísale una vez:",
+         "Spotify needs to know which page it can send you back to after you log in. Tell it once:") +
+      "</span><span>" +
+      TX("1. En developer.spotify.com abre <b>la app que creaste</b> → <b>Settings</b>.",
+         "1. On developer.spotify.com open <b>the app you created</b> → <b>Settings</b>.") +
+      "</span><span>" +
+      TX("2. En <b>Redirect URIs</b> pega esta dirección, toca <b>Add</b> y luego <b>Save</b>:",
+         "2. Under <b>Redirect URIs</b> paste this address, tap <b>Add</b> and then <b>Save</b>:") +
+      "</span><span class='ej' id='uri'>" REDIRECT_URI_PUENTE
+      "</span><button class='btn sec' type='button' "
+      "onclick=\"navigator.clipboard.writeText(document.getElementById('uri').textContent);this.textContent='" +
+      TX("Copiada ✓", "Copied ✓") + "'\">" + TX("Copiar dirección", "Copy address") +
+      "</button><span style='font-size:13px;color:#8a8a8a'>" +
+      TX("Es la misma para todos: una página que solo te regresa a tu reloj. No guarda nada.",
+         "It's the same for everyone: a page that only sends you back to your watch. It stores nothing.") +
+      "</span></div><a class='btn' href='" + urlAutorizar() + "'>" +
+      TX("Iniciar sesión con Spotify", "Log in with Spotify") +
+      "</a><p style='font-size:13px;color:#8a8a8a;margin:0;text-align:center'>" +
+      TX("Te llevará a Spotify para aceptar los permisos.", "It takes you to Spotify to accept the permissions.") +
+      "</p>";
+  servidor.send(200, "text/html; charset=utf-8", pagina(TX("Conecta tu Spotify", "Connect Spotify"), cuerpo));
 }
 
 void Configuracion::paginaCallback() {
-  String reintentar = "<a class='btn' href='/'>Intentar otra vez</a>";
+  String reintentar = String("<a class='btn' href='/'>") + TX("Intentar otra vez", "Try again") + "</a>";
   if (servidor.hasArg("error")) {
     servidor.send(200, "text/html; charset=utf-8",
-                  pagina("Sin permiso", "<h1>Spotify no dio permiso</h1><p class='err'>Motivo: " +
-                                            escaparHtml(servidor.arg("error")) + "</p>" + reintentar));
+                  pagina(TX("Sin permiso", "No permission"),
+                         String("<h1>") + TX("Spotify no dio permiso", "Spotify didn't give permission") +
+                             "</h1><p class='err'>" + TX("Motivo: ", "Reason: ") + escaparHtml(servidor.arg("error")) +
+                             "</p>" + reintentar));
     return;
   }
   String estadoEsperado = nonce_ + "~" + WiFi.localIP().toString();
   if (e_.paso != PasoConfig::Login || servidor.arg("state") != estadoEsperado) {
     servidor.send(200, "text/html; charset=utf-8",
-                  pagina("Error", "<h1>Este enlace ya no es válido</h1><p>Vuelve a empezar desde el reloj.</p>" +
-                                      reintentar));
+                  pagina("Error", String("<h1>") + TX("Este enlace ya no es válido", "This link is no longer valid") +
+                                      "</h1><p>" + TX("Vuelve a empezar desde el reloj.", "Start again from the watch.") +
+                                      "</p>" + reintentar));
     return;
   }
   String error;
   if (!cambiarCodigoPorToken(servidor.arg("code"), error)) {
     servidor.send(200, "text/html; charset=utf-8",
-                  pagina("Error", "<h1>No se pudo conectar</h1><p class='err'>" + escaparHtml(error) +
-                                      "</p><p>Revisa que el Redirect URI esté guardado en tu app de Spotify.</p>" +
-                                      reintentar));
+                  pagina("Error", String("<h1>") + TX("No se pudo conectar", "Couldn't connect") +
+                                      "</h1><p class='err'>" + escaparHtml(error) + "</p><p>" +
+                                      TX("Revisa que el Redirect URI esté guardado en tu app de Spotify.",
+                                         "Check that the Redirect URI is saved in your Spotify app.") +
+                                      "</p>" + reintentar));
     return;
   }
   e_.paso = PasoConfig::Listo;
   servidor.send(200, "text/html; charset=utf-8",
-                pagina("Listo",
-                       "<div style='font-size:64px;line-height:1'>✓</div><h1>¡Listo!</h1><p>Tu reloj ya está "
-                       "conectado a Spotify. Ya puedes cerrar esta página.</p>"));
+                pagina(TX("Listo", "Done"), String("<div style='font-size:64px;line-height:1'>✓</div><h1>") +
+                                                TX("¡Listo!", "All set!") + "</h1><p>" +
+                                                TX("Tu reloj ya está conectado a Spotify. Ya puedes cerrar esta página.",
+                                                   "Your watch is now connected to Spotify. You can close this page.") +
+                                                "</p>"));
 }
 
 bool Configuracion::cambiarCodigoPorToken(const String& codigo, String& error) {
@@ -331,7 +353,7 @@ bool Configuracion::cambiarCodigoPorToken(const String& codigo, String& error) {
   http.setConnectTimeout(6000);
   http.setTimeout(8000);
   if (!http.begin(cliente, "https://accounts.spotify.com/api/token")) {
-    error = "Sin conexión con Spotify";
+    error = TX("Sin conexión con Spotify", "Can't reach Spotify");
     return false;
   }
   http.addHeader("Content-Type", "application/x-www-form-urlencoded");
@@ -343,7 +365,7 @@ bool Configuracion::cambiarCodigoPorToken(const String& codigo, String& error) {
   http.end();
   JsonDocument doc;
   if (r != 200 || deserializeJson(doc, resp) || !doc["refresh_token"].is<const char*>()) {
-    error = "Spotify respondió " + String(r) + (doc["error_description"].is<const char*>()
+    error = TX("Spotify respondió ", "Spotify answered ") + String(r) + (doc["error_description"].is<const char*>()
                                                     ? String(": ") + doc["error_description"].as<const char*>()
                                                     : String(""));
     Serial.printf("Intercambio de código: HTTP %d\n", r);
@@ -385,7 +407,8 @@ void Configuracion::actualizar() {
         e_.paso = PasoConfig::Login;
         Serial.printf("Configuración: conectado a la red de casa, página en %s\n", e_.urlReloj.c_str());
       } else if (millis() - desde_ > 20000) {
-        e_.error = "No pude conectar a «" + pendRed_ + "». Revisa la contraseña y que sea de 2.4 GHz.";
+        e_.error = TX("No pude conectar a «", "Couldn't connect to “") + pendRed_ +
+                    TX("». Revisa la contraseña y que sea de 2.4 GHz.", "”. Check the password and that it is 2.4 GHz.");
         e_.paso = PasoConfig::ErrorWifi;
         desde_ = millis();
         WiFi.disconnect(false);

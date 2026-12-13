@@ -1,5 +1,9 @@
 #include "pantalla.h"
 
+#include "textos.h"
+
+#include <mbedtls/base64.h>
+
 #include "fuentes/fuentes.h"
 
 namespace {
@@ -169,7 +173,7 @@ void Pantalla::vistaMensaje(const String& msg) {
 
 void Pantalla::vistaReproduciendo(const EstadoReproduccion& e, M5Canvas* img) {
   if (!e.hayPista) {
-    vistaMensaje(e.mensaje.length() ? e.mensaje : String("Cargando…"));
+    vistaMensaje(e.mensaje.length() ? e.mensaje : String(TX("Cargando…", "Loading…")));
     return;
   }
   const int lado = 200;
@@ -236,7 +240,7 @@ void Pantalla::vistaCola(const EstadoReproduccion& e, Reproductor& r) {
   lienzo_.setTextDatum(textdatum_t::middle_center);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(ACENTO);
-  lienzo_.drawString("A CONTINUACIÓN", C, 115);
+  lienzo_.drawString(TX("A CONTINUACIÓN", "UP NEXT"), C, 115);
 
   for (int i = 0; i < e.nCola; i++) {
     const Pista& p = e.cola[i];
@@ -262,12 +266,12 @@ void Pantalla::vistaDispositivos(const EstadoReproduccion& e, uint8_t desp) {
   lienzo_.setTextDatum(textdatum_t::middle_center);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(AZUL);
-  lienzo_.drawString("SONANDO EN", C, 100);
+  lienzo_.drawString(TX("SONANDO EN", "PLAYING ON"), C, 100);
 
   if (e.nDispositivos == 0) {
     lienzo_.setFont(&fChica.vlw);
     lienzo_.setTextColor(GRIS);
-    lienzo_.drawString("Buscando dispositivos…", C, C);
+    lienzo_.drawString(TX("Buscando dispositivos…", "Looking for devices…"), C, C);
     return;
   }
   const int y0 = 128, alto = 52;
@@ -331,10 +335,10 @@ void Pantalla::vistaListas(const EstadoReproduccion& e, uint8_t desp, Reproducto
   lienzo_.setTextDatum(textdatum_t::middle_center);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(ACENTO);
-  lienzo_.drawString(e.destinoSonos ? "MIS PLAYLISTS · SONOS" : "MIS PLAYLISTS", C, 92);
+  lienzo_.drawString(e.destinoSonos ? TX("MIS PLAYLISTS · SONOS", "MY PLAYLISTS · SONOS") : TX("MIS PLAYLISTS", "MY PLAYLISTS"), C, 92);
 
   // Aleatorio y repetir
-  const char* rep[] = {"Repetir", "Repetir", "Repetir 1"};
+  const char* rep[] = {TX("Repetir", "Repeat"), TX("Repetir", "Repeat"), TX("Repetir 1", "Repeat 1")};
   for (int k = 0; k < 2; k++) {
     bool activo = k == 0 ? e.aleatorio : e.repetir > 0;
     int cx = C + (k == 0 ? -66 : 66);
@@ -343,7 +347,7 @@ void Pantalla::vistaListas(const EstadoReproduccion& e, uint8_t desp, Reproducto
     uint32_t tinta = e.modoBloqueado ? GRIS_OSCURO : (activo ? 0x111111 : BLANCO);
     lienzo_.fillSmoothRoundRect(cx - 62, 132 - 18, 124, 36, 18, fondo);
     lienzo_.setFont(&fEtiqueta.vlw);
-    String texto = k == 0 ? "Aleatorio" : rep[e.repetir % 3];
+    String texto = k == 0 ? TX("Aleatorio", "Shuffle") : rep[e.repetir % 3];
     int x0 = cx - (16 + 6 + lienzo_.textWidth(texto)) / 2;  // ícono + espacio + texto, centrados
     if (k == 0) iconoAleatorio(x0 + 8, 132, tinta);
     else iconoRepetir(x0 + 8, 132, tinta, e.repetir == 2);
@@ -356,7 +360,7 @@ void Pantalla::vistaListas(const EstadoReproduccion& e, uint8_t desp, Reproducto
   if (e.nListas == 0) {
     lienzo_.setFont(&fChica.vlw);
     lienzo_.setTextColor(GRIS);
-    lienzo_.drawString("Cargando tus playlists…", C, 250);
+    lienzo_.drawString(TX("Cargando tus playlists…", "Loading your playlists…"), C, 250);
     return;
   }
   int y = LISTA_Y0, ultimo = desp;
@@ -398,7 +402,7 @@ void Pantalla::capaVolumen(const EstadoReproduccion& e) {
   lienzo_.setTextDatum(textdatum_t::middle_center);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(GRIS);
-  lienzo_.drawString("VOLUMEN", C, 140);
+  lienzo_.drawString(TX("VOLUMEN", "VOLUME"), C, 140);
   lienzo_.setFont(&fNumero.vlw);
   lienzo_.setTextColor(AZUL);
   lienzo_.drawString(String(e.volumen), C, C);
@@ -487,6 +491,28 @@ void Pantalla::enviar() {
   M5.Display.waitDisplay();  // no pisar el envío anterior
   lienzo_.pushSprite(0, 0);
   M5.Display.display();      // esta pantalla usa memoria intermedia: hay que mandarla
+  if (ajustes.capturaPedida) {
+    ajustes.capturaPedida = false;
+    enviarCaptura();
+  }
+}
+
+void Pantalla::enviarCaptura() {
+  // Cada renglón: "IMG <y> <base64 de 468 píxeles RGB565>". El prefijo permite separarlo de los demás mensajes.
+  const uint8_t* px = (const uint8_t*)lienzo_.getBuffer();
+  if (!px) return;
+  Serial.setTxTimeoutMs(500);  // aquí sí esperar: si no, se pierden renglones
+  static char b64[1300];
+  Serial.printf("IMG_INICIO %d %d\n", W, W);
+  for (int y = 0; y < W; y++) {
+    size_t n = 0;
+    mbedtls_base64_encode((unsigned char*)b64, sizeof(b64), &n, px + y * W * 2, W * 2);
+    b64[n] = 0;
+    Serial.printf("IMG %d %s\n", y, b64);
+  }
+  Serial.println("IMG_FIN");
+  Serial.flush();
+  Serial.setTxTimeoutMs(0);
 }
 
 void Pantalla::textoCentrado(const String& s, int y, int anchoMax) {
@@ -505,8 +531,9 @@ void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
     case PasoConfig::Opciones: {
       lienzo_.setFont(&fTitulo.vlw);
       lienzo_.setTextColor(BLANCO);
-      textoCentrado("Configuración", 108, 340);
-      const char* textos[] = {"Ajustes", "Cambiar solo el WiFi", "Configurar todo", "Regresar"};
+      textoCentrado(TX("Configuración", "Setup"), 108, 340);
+      const char* textos[] = {TX("Ajustes", "Settings"), TX("Cambiar solo el WiFi", "Change Wi-Fi only"),
+                             TX("Configurar todo", "Set up everything"), TX("Regresar", "Back")};
       for (int i = 0; i < 4; i++) {
         int y = 172 + i * 62;
         lienzo_.fillSmoothRoundRect(C - 150, y - 27, 300, 54, 27, i == 0 ? ACENTO : 0x2A2A2C);
@@ -519,15 +546,15 @@ void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
     case PasoConfig::RedReloj:
       lienzo_.setFont(&fTitulo.vlw);
       lienzo_.setTextColor(BLANCO);
-      textoCentrado("Configura tu reloj", 82, 340);
+      textoCentrado(TX("Configura tu reloj", "Set up your watch"), 82, 340);
       qr(c.qrRedReloj, 180, 116);
       lienzo_.setFont(&fChica.vlw);
       lienzo_.setTextColor(GRIS);
-      textoCentrado("Escanéalo con tu celular", 334, 320);
+      textoCentrado(TX("Escanéalo con tu celular", "Scan it with your phone"), 334, 320);
       lienzo_.fillSmoothRoundRect(C - 78, 388 - 22, 156, 44, 22, 0x2A2A2C);
       lienzo_.setFont(&fEtiqueta.vlw);
       lienzo_.setTextColor(BLANCO);
-      textoCentrado("Ver demo", 388, 140);
+      textoCentrado(TX("Ver demo", "Try demo"), 388, 140);
       break;
     case PasoConfig::Conectando: {
       lienzo_.fillArc(C, 170, 34, 42, 0, 360, 0x2A2A2C);
@@ -535,7 +562,7 @@ void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
       lienzo_.fillArc(C, 170, 34, 42, a, a + 90, ACENTO);
       lienzo_.setFont(&fTitulo.vlw);
       lienzo_.setTextColor(BLANCO);
-      textoCentrado("Conectando…", 260, 340);
+      textoCentrado(TX("Conectando…", "Connecting…"), 260, 340);
       lienzo_.setFont(&fArtista.vlw);
       lienzo_.setTextColor(GRIS);
       textoCentrado(c.redCasa, 304, 320);
@@ -544,21 +571,21 @@ void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
     case PasoConfig::ErrorWifi:
       lienzo_.setFont(&fTitulo.vlw);
       lienzo_.setTextColor(0xF28C8C);
-      textoCentrado("No se pudo conectar", 200, 360);
+      textoCentrado(TX("No se pudo conectar", "Couldn't connect"), 200, 360);
       lienzo_.setFont(&fChica.vlw);
       lienzo_.setTextColor(GRIS);
-      textoCentrado("Revisa la contraseña", 250, 320);
-      textoCentrado("en tu celular", 280, 320);
+      textoCentrado(TX("Revisa la contraseña", "Check the password"), 250, 320);
+      textoCentrado(TX("en tu celular", "on your phone"), 280, 320);
       break;
     case PasoConfig::Login:
       lienzo_.setFont(&fTitulo.vlw);
       lienzo_.setTextColor(BLANCO);
-      textoCentrado("Conecta tu Spotify", 82, 340);
+      textoCentrado(TX("Conecta tu Spotify", "Connect Spotify"), 82, 340);
       qr(c.urlReloj, 180, 116);
       lienzo_.setFont(&fChica.vlw);
       lienzo_.setTextColor(GRIS);
-      textoCentrado("Escanéalo con el celular", 334, 320);
-      textoCentrado("en tu red de casa", 364, 300);
+      textoCentrado(TX("Escanéalo con el celular", "Scan it with your phone"), 334, 320);
+      textoCentrado(TX("en tu red de casa", "on your home Wi-Fi"), 364, 300);
       break;
     case PasoConfig::Listo:
       lienzo_.fillSmoothCircle(C, 170, 46, ACENTO);
@@ -566,10 +593,10 @@ void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
       lienzo_.drawWideLine(C - 6, 186, C + 22, 156, 4.5f, NEGRO);
       lienzo_.setFont(&fTitulo.vlw);
       lienzo_.setTextColor(BLANCO);
-      textoCentrado(c.soloWifi ? "WiFi cambiado" : "¡Listo!", 262, 340);
+      textoCentrado(c.soloWifi ? TX("WiFi cambiado", "Wi-Fi changed") : TX("¡Listo!", "All set!"), 262, 340);
       lienzo_.setFont(&fArtista.vlw);
       lienzo_.setTextColor(GRIS);
-      textoCentrado(c.soloWifi ? "Regresando al tablero" : "Ya puedes usar tu reloj", 304, 340);
+      textoCentrado(c.soloWifi ? TX("Regresando al tablero", "Back to the dashboard") : TX("Ya puedes usar tu reloj", "Your watch is ready"), 304, 340);
       break;
   }
 }
@@ -603,7 +630,7 @@ void Pantalla::dibujarTutorial(int paso, int total, const char* titulo, const ch
   if (resaltarOrilla) arcoOrilla(60.0f, 55.0f, AZUL);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(resaltarOrilla ? AZUL : ACENTO);
-  textoCentrado(String(paso) + " DE " + String(total), 140, 300);
+  textoCentrado(String(paso) + TX(" DE ", " OF ") + String(total), 140, 300);
   lienzo_.setFont(&fTitulo.vlw);
   lienzo_.setTextColor(BLANCO);
   textoCentrado(titulo, 186, 360);
@@ -628,12 +655,14 @@ void Pantalla::dibujarAjustes(const Ajustes& a) {
   lienzo_.fillScreen(NEGRO);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(ACENTO);
-  textoCentrado("AJUSTES", 98, 300);
-  const char* etiquetas[] = {"Atenuar", "Tiempo", "Brillo", "Vibración", "Color"};
-  String valores[] = {a.atenuar ? "Sí" : "No", a.textoTiempo(), a.textoBrillo(), a.vibracion ? "Sí" : "No",
-                      a.textoColor()};
-  for (int i = 0; i < 5; i++) {
-    int y = 142 + i * 46;
+  textoCentrado(TX("AJUSTES", "SETTINGS"), 92, 300);
+  const char* etiquetas[] = {TX("Atenuar", "Dim"),          TX("Tiempo", "Timeout"), TX("Brillo", "Brightness"),
+                             TX("Vibración", "Vibration"), TX("Color", "Color"),    TX("Idioma", "Language")};
+  const char* si = TX("Sí", "Yes");
+  String valores[] = {a.atenuar ? si : "No", a.textoTiempo(), a.textoBrillo(), a.vibracion ? si : "No",
+                      a.textoColor(), a.textoIdioma()};
+  for (int i = 0; i < 6; i++) {
+    int y = 132 + i * 42;
     lienzo_.setFont(&fLista.vlw);
     lienzo_.setTextDatum(textdatum_t::middle_left);
     lienzo_.setTextColor(BLANCO);
@@ -642,12 +671,12 @@ void Pantalla::dibujarAjustes(const Ajustes& a) {
     lienzo_.setTextColor(ACENTO);
     lienzo_.drawString(valores[i], 372, y);
     if (i == 4) lienzo_.fillSmoothCircle(372 - lienzo_.textWidth(valores[i]) - 16, y, 8, ACENTO);  // muestra del color
-    if (i < 4) lienzo_.drawFastHLine(96, y + 23, 276, 0x1C1C1E);
+    if (i < 5) lienzo_.drawFastHLine(96, y + 21, 276, 0x1C1C1E);
   }
-  lienzo_.fillSmoothRoundRect(C - 70, 384 - 22, 140, 44, 22, ACENTO);
+  lienzo_.fillSmoothRoundRect(C - 70, 392 - 22, 140, 44, 22, ACENTO);
   lienzo_.setFont(&fLista.vlw);
   lienzo_.setTextColor(0x111111);
-  textoCentrado("Listo", 384, 120);
+  textoCentrado(TX("Listo", "Done"), 392, 120);
 }
 
 void Pantalla::dibujarFinTutorial() {
@@ -657,11 +686,11 @@ void Pantalla::dibujarFinTutorial() {
   lienzo_.drawWideLine(C - 5, 162, C + 19, 136, 4.0f, NEGRO);
   lienzo_.setFont(&fTitulo.vlw);
   lienzo_.setTextColor(BLANCO);
-  textoCentrado("¡Terminaste!", 222, 340);
+  textoCentrado(TX("¡Terminaste!", "You're done!"), 222, 340);
   lienzo_.setFont(&fArtista.vlw);
   lienzo_.setTextColor(GRIS);
-  textoCentrado("Ya sabes usar tu reloj", 260, 340);
-  const char* textos[] = {"Seguir en el demo", "Salir"};
+  textoCentrado(TX("Ya sabes usar tu reloj", "Now you know the controls"), 260, 340);
+  const char* textos[] = {TX("Seguir en el demo", "Keep exploring"), TX("Salir", "Exit")};
   for (int i = 0; i < 2; i++) {
     int y = 318 + i * 64;
     lienzo_.fillSmoothRoundRect(C - 130, y - 25, 260, 50, 25, i == 1 ? ACENTO : 0x2A2A2C);
@@ -676,8 +705,8 @@ void Pantalla::superponerReconfig(float f) {
   anillo(f, ACENTO);
   lienzo_.setFont(&fTitulo.vlw);
   lienzo_.setTextColor(BLANCO);
-  textoCentrado("Mantén G1 + G2", 214, 340);
+  textoCentrado(TX("Mantén G1 + G2", "Hold G1 + G2"), 214, 340);
   lienzo_.setFont(&fChica.vlw);
   lienzo_.setTextColor(GRIS);
-  textoCentrado("Abriendo la configuración…", 258, 320);
+  textoCentrado(TX("Abriendo la configuración…", "Opening setup…"), 258, 320);
 }

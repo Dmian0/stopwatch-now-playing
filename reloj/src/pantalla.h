@@ -54,12 +54,12 @@ class Pantalla {
       if (abs(y - (172 + i * 62)) < 29) return i;
     return -1;
   }
-  // Pantalla de ajustes: 0-4 = fila (atenuar, tiempo, brillo, vibración, color), 5 = Listo, -1 = nada
+  // Pantalla de ajustes: 0-5 = fila (atenuar, tiempo, brillo, vibración, color, idioma), 6 = Listo, -1 = nada
   int botonAjustes(int16_t x, int16_t y) const {
-    if (abs(y - 384) < 26 && abs(x - 234) < 90) return 5;
+    if (abs(y - 392) < 26 && abs(x - 234) < 90) return 6;
     if (abs(x - 234) > 170) return -1;
-    for (int i = 0; i < 5; i++)
-      if (abs(y - (142 + i * 46)) < 23) return i;
+    for (int i = 0; i < 6; i++)
+      if (abs(y - (132 + i * 42)) < 21) return i;
     return -1;
   }
   void dibujarAjustes(const Ajustes& a);
@@ -92,4 +92,10 @@ class Pantalla {
   void qr(const String& texto, int lado, int y);
 
   M5Canvas lienzo_{&M5.Display};
+
+ public:
+  // Manda por USB el último cuadro dibujado, renglón por renglón en base64 (herramientas/captura.py)
+  void enviarCaptura();
+
+ private:
 };

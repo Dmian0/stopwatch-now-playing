@@ -34,6 +34,7 @@ void Ajustes::cargar() {
   brillo = min<uint8_t>(p.getUChar("bri", 1), N_BRILLOS - 1);
   vibracion = p.getBool("vib", true);
   color = min<uint8_t>(p.getUChar("col", 0), N_COLORES - 1);
+  idioma = p.getUChar("idi", IDIOMA_EN) == IDIOMA_ES ? IDIOMA_ES : IDIOMA_EN;
   p.end();
 }
 
@@ -41,17 +42,18 @@ namespace {
 const uint32_t TIEMPOS_ATENUAR[] = {15000, 30000, 60000, 300000};
 const char* TEXTOS_TIEMPO[] = {"15 s", "30 s", "1 min", "5 min"};
 const uint8_t BRILLOS[] = {70, 160, 210, 255};  // "Medio" = el brillo que se usaba antes
-const char* TEXTOS_BRILLO[] = {"Bajo", "Medio", "Alto", "Máximo"};
+const char* TEXTOS_BRILLO[2][4] = {{"Low", "Medium", "High", "Max"}, {"Bajo", "Medio", "Alto", "Máximo"}};
 const uint32_t COLORES[] = {0x1ED760, 0x3D8BFF, 0xFF4D5E, 0xFFC83D, 0xA66BFF, 0xFF8A3D};
-const char* TEXTOS_COLOR[] = {"Verde", "Azul", "Rojo", "Amarillo", "Morado", "Naranja"};
+const char* TEXTOS_COLOR[2][6] = {{"Green", "Blue", "Red", "Yellow", "Purple", "Orange"},
+                                  {"Verde", "Azul", "Rojo", "Amarillo", "Morado", "Naranja"}};
 }  // namespace
 
 uint32_t Ajustes::msAtenuar() const { return TIEMPOS_ATENUAR[tiempoAtenuar % N_TIEMPOS]; }
 uint8_t Ajustes::valorBrillo() const { return BRILLOS[brillo % N_BRILLOS]; }
 uint32_t Ajustes::colorPrincipal() const { return COLORES[color % N_COLORES]; }
 const char* Ajustes::textoTiempo() const { return TEXTOS_TIEMPO[tiempoAtenuar % N_TIEMPOS]; }
-const char* Ajustes::textoBrillo() const { return TEXTOS_BRILLO[brillo % N_BRILLOS]; }
-const char* Ajustes::textoColor() const { return TEXTOS_COLOR[color % N_COLORES]; }
+const char* Ajustes::textoBrillo() const { return TEXTOS_BRILLO[idioma == IDIOMA_ES][brillo % N_BRILLOS]; }
+const char* Ajustes::textoColor() const { return TEXTOS_COLOR[idioma == IDIOMA_ES][color % N_COLORES]; }
 
 void Ajustes::guardarPreferencias() {
   Preferences p;
@@ -61,6 +63,7 @@ void Ajustes::guardarPreferencias() {
   p.putUChar("bri", brillo);
   p.putBool("vib", vibracion);
   p.putUChar("col", color);
+  p.putUChar("idi", idioma);
   p.end();
 }
 
@@ -131,7 +134,9 @@ void Ajustes::procesar(const String& l) {
   String cmd = sp < 0 ? resto : resto.substring(0, sp);
   String arg = sp < 0 ? "" : resto.substring(sp + 1);
 
-  if (cmd == "PING") {
+  if (cmd == "CAPTURA") {  // la pantalla se manda en el siguiente cuadro (herramientas/captura.py)
+    capturaPedida = true;
+  } else if (cmd == "PING") {
     Serial.println("OK PONG");
   } else if (cmd == "ESTADO") {
     // Nunca imprime claves ni tokens, solo si existen.
