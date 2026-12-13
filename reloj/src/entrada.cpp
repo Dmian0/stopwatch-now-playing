@@ -13,6 +13,11 @@ constexpr float PASO_RUEDA = 0.14f;      // radianes por punto de volumen (~8°)
 constexpr float R_ORILLA = 165.0f;       // px desde el centro (radio visible ~233): anillo de ~5 mm
 constexpr float ARRANQUE_RUEDA = 8.0f;   // px de movimiento en la orilla para activar la rueda
 constexpr int UMBRAL_DESLIZAR = 40;
+
+// En la mitad de abajo, los toques caen más abajo de lo que se ve (medido en el registro: ~25 px a la
+// altura de y=343 y ~40 px en y=420; arriba caen exactos). Se corrige en proporción a qué tan abajo están.
+constexpr float CORRECCION_ABAJO = 0.21f;
+int16_t corregirY(int16_t y) { return y > CY ? y - (int16_t)((y - CY) * CORRECCION_ABAJO) : y; }
 constexpr uint32_t MS_MANTENER = 600;
 constexpr uint32_t MS_DOBLE = 300;
 
@@ -102,7 +107,7 @@ void Entrada::actualizar(ColaEventos& cola) {
 
   if (activo_ && t.isPressed() && modo_ == Modo::Ninguno && largo_ < 20 && ahora - t0_ >= MS_MANTENER) {
     modo_ = Modo::Hecho;
-    cola.meter({Evento::Mantener, xu_, yu_});
+    cola.meter({Evento::Mantener, xu_, corregirY(yu_)});
   }
 
   if (activo_ && !t.isPressed()) {
@@ -150,6 +155,6 @@ void Entrada::soltar(ColaEventos& cola) {
   } else if (abs(dy) > UMBRAL_DESLIZAR) {
     cola.meter({dy < 0 ? Evento::DeslizaArriba : Evento::DeslizaAbajo});
   } else if (largo_ <= 20) {
-    cola.meter({Evento::Toque, x0_, y0_});
+    cola.meter({Evento::Toque, x0_, corregirY(y0_)});
   }
 }

@@ -8,6 +8,32 @@
 CacheImagenes imagenes;
 
 namespace {
+// Stream que guarda en PSRAM lo que recibe (para respuestas sin tamaño, como las portadas del Sonos)
+class BufferPsram : public Stream {
+ public:
+  uint8_t* datos = nullptr;
+  size_t largo = 0, capacidad = 0;
+  ~BufferPsram() { if (datos) heap_caps_free(datos); }
+  size_t write(uint8_t b) override { return write(&b, 1); }
+  size_t write(const uint8_t* b, size_t n) override {
+    if (largo + n > 400000) return 0;  // tope de seguridad
+    if (largo + n > capacidad) {
+      size_t nueva = max(capacidad * 2, largo + n + 65536);
+      uint8_t* d = (uint8_t*)heap_caps_realloc(datos, nueva, MALLOC_CAP_SPIRAM);
+      if (!d) return 0;
+      datos = d;
+      capacidad = nueva;
+    }
+    memcpy(datos + largo, b, n);
+    largo += n;
+    return n;
+  }
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+};
+
 NetworkClientSecure clienteImagenes;  // solo desde la tarea de imágenes (i.scdn.co, HTTPS)
 NetworkClient clienteLocal;           // portadas del Sonos en la red local (http://ip:1400/getaa?...)
 HTTPClient httpImagenes;              // mismo objeto siempre: reutiliza la conexión
@@ -131,23 +157,38 @@ M5Canvas* CacheImagenes::bajar(const char* url, int anchoOriginal, int lado, int
   int codigo = http.GET();
   if (codigo < 0 && !local) clienteImagenes.stop();  // conexión muerta: abrir una nueva la próxima vez
   int largo = http.getSize();
-  if (codigo != 200 || largo <= 0 || largo > 400000) {
+  if (codigo != 200 || largo > 400000) {
     Serial.printf("imagen: HTTP %d, %d bytes\n", codigo, largo);
     http.end();
     return nullptr;
   }
-  uint8_t* buf = (uint8_t*)heap_caps_malloc(largo, MALLOC_CAP_SPIRAM);
-  if (!buf) {
-    http.end();
-    return nullptr;
-  }
-  NetworkClient* s = http.getStreamPtr();
+  uint8_t* buf = nullptr;
   int leidos = 0;
-  uint32_t limite = millis() + 8000;
-  while (leidos < largo && millis() < limite) {
-    int disp = s->available();
-    if (disp > 0) leidos += s->readBytes(buf + leidos, min(disp, largo - leidos));
-    else delay(5);
+  BufferPsram sinTamano;
+  if (largo <= 0) {
+    // Sin tamaño (el Sonos manda las portadas "chunked" y cierra la conexión): que HTTPClient la arme completa
+    http.writeToStream(&sinTamano);
+    buf = sinTamano.datos;
+    leidos = largo = sinTamano.largo;
+    sinTamano.datos = nullptr;  // ahora el búfer es nuestro (se libera abajo)
+    if (!buf || largo <= 0) {
+      Serial.printf("imagen sin tamaño: no llegó nada\n");
+      http.end();
+      return nullptr;
+    }
+  } else {
+    buf = (uint8_t*)heap_caps_malloc(largo, MALLOC_CAP_SPIRAM);
+    if (!buf) {
+      http.end();
+      return nullptr;
+    }
+    NetworkClient* s = http.getStreamPtr();
+    uint32_t limite = millis() + 8000;
+    while (leidos < largo && millis() < limite) {
+      int disp = s->available();
+      if (disp > 0) leidos += s->readBytes(buf + leidos, min(disp, largo - leidos));
+      else delay(5);
+    }
   }
   http.end();
 
