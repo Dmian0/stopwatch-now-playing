@@ -131,8 +131,17 @@ pruebas/
 - Cada quien usa su propia app de Spotify. Las apps nuevas están en el **tier Personal** (antes "modo desarrollo"; uso personal, no comercial): como máximo 5 usuarios, y el dueño necesita Premium.
 - Endpoints: `/me/player` (estado, play, pausa, siguiente, anterior, volumen, transferir), `/me/player/queue`, `/me/player/devices`, `/me/library` (me gusta). Verificado con la [guía de migración de febrero de 2026](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) y el [changelog de diciembre de 2026](https://developer.spotify.com/documentation/web-api/references/changes/december-2026).
 - **Sonos:** Spotify marca las bocinas Sonos como *Restricted device* y rechaza sus órdenes (HTTP 403). El reloj las detecta por SSDP, lee la topología de grupos y manda play/pausa/siguiente/anterior y volumen de grupo **directo a la coordinadora** por UPnP (puerto 1400), en ~50-100 ms. Requisito: misma red WiFi.
-- **Limitaciones:** el iPhone no acepta cambios de volumen por la API. Los Sonos no aparecen en "Sonando en" (Spotify no lista dispositivos restringidos).
+- **Sonos en "Sonando en":** Spotify no lista los dispositivos restringidos, así que el reloj agrega los grupos de Sonos que encuentra en la red y los marca como activos cuando la música suena ahí.
+- **No se puede mandar la música a un Sonos desde el reloj.** Spotify no da identificador a los Sonos y no acepta órdenes para ellos ("no Web API commands will be accepted", [doc](https://developer.spotify.com/documentation/web-api/reference/get-information-about-the-users-current-playback)). La app de Spotify sí puede porque usa el protocolo interno de Spotify Connect. Hay que pasarla desde la app de Spotify; el reloj lo indica con un aviso.
+- **Experimento (`pruebas/sonos_sharelink/`):** mandar la canción con la cuenta de Spotify propia del Sonos (como el ShareLink de SoCo) **sí suena**, pero **Spotify no se entera**: no aparece en `/me/player` ni en la app, y el reloj pierde la canción y la portada.
+- **Limitaciones:** el iPhone no acepta cambios de volumen por la API.
 - **Lección aprendida:** Spotify responde `204 No Content` al transferir y al cambiar el volumen. Leer el cuerpo de una respuesta 204 con `HTTPClient::getString()` bloquea hasta que se cierra la conexión (el bucle de lectura no tiene límite de tiempo), y eso atoraba la red del reloj por minutos. No leer el cuerpo en respuestas 204.
+
+## Pendientes e ideas
+
+- **Configurar desde el celular, sin computadora:** el reloj crea su propia red WiFi y muestra un QR; desde el celular se elige la red, se escribe la contraseña y se inicia sesión en Spotify. El Redirect URI sería una página en GitHub Pages que reenvía la respuesta de Spotify al reloj por la red local.
+- **"Modo Sonos" (para evaluar):** mandar la música al Sonos con su cuenta propia de Spotify (ver el experimento de arriba) y, mientras suene así, leer título, artista y portada **del Sonos** (`GetPositionInfo`) en lugar de Spotify. Se perdería la cola de Spotify, "Me gusta" y que la app de Spotify sepa qué suena. Pros: el reloj podría mandar música al Sonos. Contras: una segunda forma de funcionar dentro del reloj.
+- Release v0.1.
 
 ## Licencia
 
