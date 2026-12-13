@@ -237,14 +237,6 @@ void Pantalla::vistaCola(const EstadoReproduccion& e, Reproductor& r) {
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(ACENTO);
   lienzo_.drawString("A CONTINUACIÓN", C, 115);
-  if (e.enSonos && e.aleatorio) {
-    // Con aleatorio, el Sonos decide el orden por dentro: su cola no dice qué sigue de verdad
-    lienzo_.setFont(&fArtista.vlw);
-    lienzo_.setTextColor(BLANCO);
-    lienzo_.drawString("En aleatorio,", C, 220);
-    lienzo_.drawString("el Sonos elige el orden", C, 256);
-    return;
-  }
 
   for (int i = 0; i < e.nCola; i++) {
     const Pista& p = e.cola[i];
