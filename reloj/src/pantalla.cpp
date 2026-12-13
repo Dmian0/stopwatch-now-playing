@@ -297,9 +297,29 @@ void Pantalla::avisoAbajo(const String& txt) {
   lienzo_.drawString(recortar(txt, w - 30), C, y);
 }
 
-void Pantalla::candado() {
+void Pantalla::bateria(int nivel, bool cargando) {
+  // Arriba al centro: ícono y porcentaje. Gris normal, verde cargando, rojo si queda poco.
+  uint32_t color = cargando ? 0x9BE3C8 : (nivel < 15 ? 0xF28C8C : 0xCFCFCF);
+  const int y = 44, x0 = C - 40;
+  lienzo_.drawRoundRect(x0, y - 7, 24, 14, 3, color);
+  lienzo_.drawRoundRect(x0 + 1, y - 6, 22, 12, 2, color);
+  lienzo_.fillRoundRect(x0 + 24, y - 3, 3, 6, 1, color);
+  if (cargando) {  // rayo
+    lienzo_.fillTriangle(x0 + 13, y - 5, x0 + 8, y + 1, x0 + 12, y + 1, color);
+    lienzo_.fillTriangle(x0 + 11, y - 1, x0 + 15, y - 1, x0 + 10, y + 5, color);
+  } else {
+    int ancho = max(2, min(18, nivel * 18 / 100));
+    lienzo_.fillRect(x0 + 3, y - 4, ancho, 8, color);
+  }
+  lienzo_.setFont(&fChica.vlw);
+  lienzo_.setTextDatum(textdatum_t::middle_left);
+  lienzo_.setTextColor(color);
+  lienzo_.drawString(String(nivel) + "%", x0 + 32, y);
+}
+
+void Pantalla::candado(int x) {
   // asa: media circunferencia hecha con segmentos gruesos suavizados
-  const int x = C, yc = 34;
+  const int yc = 34;
   const float r = 8.0f, grosor = 1.8f;
   float px = x - r, py = yc;
   for (int i = 1; i <= 12; i++) {
@@ -333,7 +353,8 @@ void Pantalla::dibujar(Reproductor& r, const EstadoUI& ui, uint32_t ahora) {
   anillo(f, volumen ? AZUL : NARANJA);
 
   puntosVista(ui.vista);
-  if (ui.bloqueado) candado();
+  if (ui.bateria >= 0) bateria(ui.bateria, ui.cargando);
+  if (ui.bloqueado) candado(ui.bateria >= 0 ? C - 72 : C);  // con batería visible, el candado va a su izquierda
   if (ahora < ui.avisoHasta) avisoAbajo(ui.aviso);
 }
 

@@ -46,6 +46,8 @@ int pasoTutorial = PASOS_TUTORIAL;  // PASOS_TUTORIAL = terminado
 uint32_t tutorialPausaHasta = 0;    // tras cada paso, un momento para ver el efecto
 
 // Medición (diagnóstico): cuánto tardan los cuadros y las vueltas del programa
+uint32_t ultimaBateria = 0;
+int medBateriaMv = 0;
 uint32_t medCuadros = 0, medDibujoTotal = 0, medDibujoMax = 0, medVueltaMax = 0, medDesde = 0, medVueltaAnt = 0;
 
 uint32_t vibraHasta = 0;
@@ -113,6 +115,7 @@ void manejar(const EventoEntrada& ev) {
       repPtr = &demo;
       demo.iniciar();
       ui = EstadoUI();
+      ultimaBateria = 0;  // volver a leer la batería en seguida
       pasoTutorial = 0;
       tutorialPausaHasta = 0;
       vibrar();
@@ -228,9 +231,10 @@ void loop() {
   medVueltaAnt = ahora;
   if (ahora - medDesde >= 2000) {
     if (medCuadros)
-      Serial.printf("rendimiento: modo=%d recorrido=%d cuadros=%lu dibujo_prom=%lums dibujo_max=%lums vuelta_max=%lums\n",
+      Serial.printf("rendimiento: modo=%d recorrido=%d cuadros=%lu dibujo_prom=%lums dibujo_max=%lums vuelta_max=%lums "
+                    "bateria=%d%% %dmV cargando=%d\n",
                     (int)modo, modo == Modo::Demo && pasoTutorial < PASOS_TUTORIAL, medCuadros,
-                    medDibujoTotal / medCuadros, medDibujoMax, medVueltaMax);
+                    medDibujoTotal / medCuadros, medDibujoMax, medVueltaMax, ui.bateria, medBateriaMv, ui.cargando);
     medCuadros = medDibujoTotal = medDibujoMax = medVueltaMax = 0;
     medDesde = ahora;
   }
@@ -271,6 +275,18 @@ void loop() {
     }
     String aviso = rep.tomarAviso();
     if (aviso.length()) avisar(aviso, 1800);
+  }
+
+  // Batería: cada 10 s (para la pantalla y para entender los reinicios por bajo voltaje)
+  if (!ultimaBateria || ahora - ultimaBateria > 10000) {
+    ultimaBateria = ahora;
+    int nivel = M5.Power.getBatteryLevel();
+    medBateriaMv = M5.Power.getBatteryVoltage();
+    bool carga = M5.Power.isCharging();
+    int8_t b = (nivel >= 0 && nivel <= 100) ? nivel : -1;
+    if (b != ui.bateria || carga != ui.cargando) sucio = true;
+    ui.bateria = b;
+    ui.cargando = carga;
   }
 
   if (vibraHasta && ahora >= vibraHasta) {

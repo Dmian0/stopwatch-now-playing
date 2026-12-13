@@ -15,6 +15,8 @@ struct EstadoUI {
   String aviso;
   uint32_t avisoHasta = 0;
   uint8_t desplazamiento = 0;  // primera fila visible en "Sonando en"
+  int8_t bateria = -1;         // % de batería (-1 = desconocido)
+  bool cargando = false;
 };
 
 constexpr uint8_t FILAS_DISPOSITIVOS = 5;  // filas visibles a la vez
@@ -52,7 +54,8 @@ class Pantalla {
   void vistaDispositivos(const EstadoReproduccion& e, uint8_t desplazamiento);
   void capaVolumen(const EstadoReproduccion& e);
   void avisoAbajo(const String& txt);
-  void candado();
+  void candado(int x);
+  void bateria(int nivel, bool cargando);
   void portada(const Pista& p, M5Canvas* img, int x, int y, int lado, bool pausada);
   void corazon(int x, int y, int r, uint32_t color);
   String recortar(const String& s, int anchoMax);
