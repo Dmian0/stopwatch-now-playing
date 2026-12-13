@@ -2,6 +2,7 @@
 #pragma once
 #include <M5Unified.h>
 
+#include "configuracion.h"
 #include "modelo.h"
 
 enum class Vista : uint8_t { Reproduciendo = 0, Cola = 1, Dispositivos = 2 };
@@ -21,7 +22,15 @@ constexpr uint8_t FILAS_DISPOSITIVOS = 5;  // filas visibles a la vez
 class Pantalla {
  public:
   bool iniciar();
+  // Cada cuadro: dibujar (o dibujarConfig), superposiciones opcionales y luego enviar()
   void dibujar(Reproductor& r, const EstadoUI& ui, uint32_t ahora);
+  void dibujarConfig(const EstadoConfig& c, uint32_t ahora);
+  void superponerTutorial(int paso, int total, const char* titulo, const char* texto, const char* pista,
+                          bool resaltarOrilla);
+  void superponerReconfig(float fraccion);
+  void superponerAviso(const String& txt) { avisoAbajo(txt); }
+  void enviar();
+  bool tocaBotonDemo(int16_t x, int16_t y) const { return abs(x - 234) < 90 && abs(y - 388) < 34; }
   // Fila tocada en las vistas de lista (-1 si ninguna)
   int filaEn(Vista v, int16_t y, uint8_t nFilas, uint8_t desplazamiento = 0) const;
 
@@ -38,6 +47,8 @@ class Pantalla {
   void portada(const Pista& p, M5Canvas* img, int x, int y, int lado, bool pausada);
   void corazon(int x, int y, int r, uint32_t color);
   String recortar(const String& s, int anchoMax);
+  void textoCentrado(const String& s, int y, int anchoMax);
+  void qr(const String& texto, int lado, int y);
 
   M5Canvas lienzo_{&M5.Display};
 };

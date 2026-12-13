@@ -33,6 +33,8 @@ class BotonGestos {
  public:
   // Devuelve 0 nada, 1 clic, 2 doble, 3 mantener
   uint8_t actualizar(bool presionado, uint32_t ahora);
+  // Olvida el gesto en curso: al soltar no cuenta como clic (se usa con G1 + G2 juntos)
+  void cancelar() { mantenido_ = true; clics_ = 0; }
 
  private:
   bool antes_ = false;
@@ -45,6 +47,8 @@ class Entrada {
  public:
   void actualizar(ColaEventos& cola);
   bool dedoEnPantalla() const { return activo_; }
+  // G1 y G2 mantenidos a la vez: ms que llevan juntos (0 si no)
+  uint32_t msCombo() const { return comboDesde_ ? millis() - comboDesde_ : 0; }
 
  private:
   void mover(int16_t x, int16_t y, ColaEventos& cola);
@@ -63,4 +67,6 @@ class Entrada {
   int16_t px_[MAXP], py_[MAXP];
   uint8_t np_ = 0;
   BotonGestos g1_, g2_;
+  uint32_t comboDesde_ = 0;
+  bool comboActivo_ = false;  // hasta soltar ambos botones, no hay clics de G1/G2
 };

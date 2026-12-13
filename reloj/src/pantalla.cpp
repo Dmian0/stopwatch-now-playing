@@ -335,8 +335,113 @@ void Pantalla::dibujar(Reproductor& r, const EstadoUI& ui, uint32_t ahora) {
   puntosVista(ui.vista);
   if (ui.bloqueado) candado();
   if (ahora < ui.avisoHasta) avisoAbajo(ui.aviso);
+}
 
+void Pantalla::enviar() {
   M5.Display.waitDisplay();  // no pisar el envío anterior
   lienzo_.pushSprite(0, 0);
   M5.Display.display();      // esta pantalla usa memoria intermedia: hay que mandarla
+}
+
+void Pantalla::textoCentrado(const String& s, int y, int anchoMax) {
+  lienzo_.setTextDatum(textdatum_t::middle_center);
+  lienzo_.drawString(recortar(s, anchoMax), C, y);
+}
+
+void Pantalla::qr(const String& texto, int lado, int y) {
+  lienzo_.fillSmoothRoundRect(C - lado / 2 - 10, y - 10, lado + 20, lado + 20, 12, BLANCO);
+  lienzo_.qrcode(texto.c_str(), C - lado / 2, y, lado, 1);
+}
+
+void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
+  lienzo_.fillScreen(NEGRO);
+  switch (c.paso) {
+    case PasoConfig::RedReloj:
+      lienzo_.setFont(&fTitulo.vlw);
+      lienzo_.setTextColor(BLANCO);
+      textoCentrado("Configura tu reloj", 82, 340);
+      qr(c.qrRedReloj, 180, 116);
+      lienzo_.setFont(&fChica.vlw);
+      lienzo_.setTextColor(GRIS);
+      textoCentrado("Escanéalo con tu celular", 334, 320);
+      lienzo_.fillSmoothRoundRect(C - 78, 388 - 22, 156, 44, 22, 0x2A2A2C);
+      lienzo_.setFont(&fEtiqueta.vlw);
+      lienzo_.setTextColor(BLANCO);
+      textoCentrado("Ver demo", 388, 140);
+      break;
+    case PasoConfig::Conectando: {
+      lienzo_.fillArc(C, 170, 34, 42, 0, 360, 0x2A2A2C);
+      int a = (ahora / 4) % 360;
+      lienzo_.fillArc(C, 170, 34, 42, a, a + 90, NARANJA);
+      lienzo_.setFont(&fTitulo.vlw);
+      lienzo_.setTextColor(BLANCO);
+      textoCentrado("Conectando…", 260, 340);
+      lienzo_.setFont(&fArtista.vlw);
+      lienzo_.setTextColor(GRIS);
+      textoCentrado(c.redCasa, 304, 320);
+      break;
+    }
+    case PasoConfig::ErrorWifi:
+      lienzo_.setFont(&fTitulo.vlw);
+      lienzo_.setTextColor(0xF28C8C);
+      textoCentrado("No se pudo conectar", 200, 360);
+      lienzo_.setFont(&fChica.vlw);
+      lienzo_.setTextColor(GRIS);
+      textoCentrado("Revisa la contraseña", 250, 320);
+      textoCentrado("en tu celular", 280, 320);
+      break;
+    case PasoConfig::Login:
+      lienzo_.setFont(&fTitulo.vlw);
+      lienzo_.setTextColor(BLANCO);
+      textoCentrado("Conecta tu Spotify", 82, 340);
+      qr(c.urlReloj, 180, 116);
+      lienzo_.setFont(&fChica.vlw);
+      lienzo_.setTextColor(GRIS);
+      textoCentrado("Escanéalo con el celular", 334, 320);
+      textoCentrado("en tu red de casa", 364, 300);
+      break;
+    case PasoConfig::Listo:
+      lienzo_.fillSmoothCircle(C, 170, 46, NARANJA);
+      lienzo_.drawWideLine(C - 20, 172, C - 6, 186, 4.5f, NEGRO);
+      lienzo_.drawWideLine(C - 6, 186, C + 22, 156, 4.5f, NEGRO);
+      lienzo_.setFont(&fTitulo.vlw);
+      lienzo_.setTextColor(BLANCO);
+      textoCentrado("¡Listo!", 262, 300);
+      lienzo_.setFont(&fArtista.vlw);
+      lienzo_.setTextColor(GRIS);
+      textoCentrado("Ya puedes usar tu reloj", 304, 340);
+      break;
+  }
+}
+
+void Pantalla::superponerTutorial(int paso, int total, const char* titulo, const char* texto, const char* pista,
+                                  bool resaltarOrilla) {
+  lienzo_.fillRectAlpha(0, 0, W, W, 232, NEGRO);
+  if (resaltarOrilla) anillo(0.30f, AZUL);
+  lienzo_.setFont(&fEtiqueta.vlw);
+  lienzo_.setTextColor(resaltarOrilla ? AZUL : NARANJA);
+  textoCentrado(String(paso) + " DE " + String(total), 150, 300);
+  lienzo_.setFont(&fTitulo.vlw);
+  lienzo_.setTextColor(BLANCO);
+  textoCentrado(titulo, 200, 360);
+  lienzo_.setFont(&fArtista.vlw);
+  lienzo_.setTextColor(GRIS);
+  String t = texto;  // hasta dos renglones separados por '\n'
+  int salto = t.indexOf('\n');
+  textoCentrado(salto < 0 ? t : t.substring(0, salto), 248, 340);
+  if (salto >= 0) textoCentrado(t.substring(salto + 1), 282, 340);
+  lienzo_.setFont(&fChica.vlw);
+  lienzo_.setTextColor(GRIS_OSCURO);
+  textoCentrado(pista, 336, 300);
+}
+
+void Pantalla::superponerReconfig(float f) {
+  lienzo_.fillRectAlpha(0, 0, W, W, 220, NEGRO);
+  anillo(f, NARANJA);
+  lienzo_.setFont(&fTitulo.vlw);
+  lienzo_.setTextColor(BLANCO);
+  textoCentrado("Mantén G1 + G2", 214, 340);
+  lienzo_.setFont(&fChica.vlw);
+  lienzo_.setTextColor(GRIS);
+  textoCentrado("Abriendo la configuración…", 258, 320);
 }

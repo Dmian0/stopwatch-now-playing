@@ -1,9 +1,11 @@
 // StopWatch Now Playing — tablero de música para el M5Stack StopWatch.
-// Si el reloj está configurado (herramientas/configurar.py) usa Spotify; si no, datos de prueba.
+// Modos: Normal (Spotify), Config (configuración desde el celular) y Demo (canciones de prueba con recorrido).
+// Sin configurar arranca en Config; mantener G1 + G2 tres segundos entra (o sale) de Config.
 #include <M5Unified.h>
 
 #include "src/ajustes.h"
 #include "src/config.h"
+#include "src/configuracion.h"
 #include "src/entrada.h"
 #include "src/imagenes.h"
 #include "src/modelo.h"
@@ -17,6 +19,31 @@ ReproductorSpotify spotify;
 Reproductor* repPtr = &demo;
 #define rep (*repPtr)
 EstadoUI ui;
+Configuracion config;
+
+enum class Modo : uint8_t { Normal, Config, Demo };
+Modo modo = Modo::Normal;
+uint32_t listoDesde = 0;
+
+// Recorrido del demo: cada paso explica un gesto o botón y avanza cuando la persona lo hace
+struct PasoTutorial {
+  const char* titulo;
+  const char* texto;  // hasta dos renglones con '\n'
+  Evento esperado1, esperado2, esperado3;
+  bool orilla;
+};
+const PasoTutorial TUTORIAL[] = {
+    {"Gira desde la orilla", "Sube o baja el volumen,\ncomo una rueda", Evento::Giro, Evento::Giro, Evento::Giro, true},
+    {"Toca la pantalla", "Pausa o reanuda\nla música", Evento::Toque, Evento::Toque, Evento::Toque, false},
+    {"Mantén el dedo", "Guarda la canción\nen tus Me gusta", Evento::Mantener, Evento::Mantener, Evento::Mantener, false},
+    {"Desliza a los lados", "← siguiente canción\n→ anterior", Evento::DeslizaIzq, Evento::DeslizaDer, Evento::DeslizaDer, false},
+    {"Desliza arriba o abajo", "Cambia de vista: canción,\ncola y dispositivos", Evento::DeslizaArriba, Evento::DeslizaAbajo, Evento::DeslizaAbajo, false},
+    {"Botón G1", "Clic: pausa · Doble: me gusta\nMantener: cambiar vista", Evento::G1Clic, Evento::G1Doble, Evento::G1Mantener, false},
+    {"Botón G2", "Clic: siguiente · Doble: anterior\nMantener: bloquear táctil", Evento::G2Clic, Evento::G2Doble, Evento::G2Mantener, false},
+};
+constexpr int PASOS_TUTORIAL = sizeof(TUTORIAL) / sizeof(TUTORIAL[0]);
+int pasoTutorial = PASOS_TUTORIAL;  // PASOS_TUTORIAL = terminado
+uint32_t tutorialPausaHasta = 0;    // tras cada paso, un momento para ver el efecto
 
 uint32_t vibraHasta = 0;
 uint32_t ultimaListaDispositivos = 0;
@@ -62,6 +89,32 @@ void meGusta() {
 void manejar(const EventoEntrada& ev) {
   uint32_t ahora = millis();
   Serial.printf("evento %d x=%d y=%d pasos=%d\n", (int)ev.tipo, ev.x, ev.y, ev.pasos);
+
+  if (modo == Modo::Config) {  // en configuración solo cuenta el botón "Ver demo"
+    if (ev.tipo == Evento::Toque && config.estado().paso == PasoConfig::RedReloj && pantalla.tocaBotonDemo(ev.x, ev.y)) {
+      modo = Modo::Demo;
+      repPtr = &demo;
+      demo.iniciar();
+      ui = EstadoUI();
+      pasoTutorial = 0;
+      tutorialPausaHasta = 0;
+      vibrar();
+    }
+    sucio = true;
+    return;
+  }
+
+  if (modo == Modo::Demo && pasoTutorial < PASOS_TUTORIAL) {
+    if (ahora < tutorialPausaHasta) return;  // viendo el efecto del paso anterior
+    const PasoTutorial& p = TUTORIAL[pasoTutorial];
+    if (ev.tipo != p.esperado1 && ev.tipo != p.esperado2 && ev.tipo != p.esperado3) return;
+    pasoTutorial++;
+    tutorialPausaHasta = ahora + (ev.tipo == Evento::Giro ? 1800 : 1300);
+    if (pasoTutorial == PASOS_TUTORIAL) {
+      ui.bloqueado = false;
+      avisar("¡Listo! Ya sabes usarlo", 3000);
+    }
+  }
 
   // Con el táctil bloqueado solo responden los botones
   bool esTactil = ev.tipo <= Evento::Giro;
@@ -137,15 +190,17 @@ void setup() {
   M5.Display.setBrightness(BRILLO);
   if (!pantalla.iniciar()) Serial.println("ERROR: no hay memoria para el lienzo");
   ajustes.cargar();
-  if (ajustes.configurado()) {
+  if (ajustes.configurado() && !ajustes.pedirConfiguracion) {
+    modo = Modo::Normal;
     imagenes.iniciar();
     repPtr = &spotify;
+    rep.iniciar();
     Serial.printf("Modo Spotify (%u redes guardadas)\n", ajustes.nRedes);
   } else {
-    Serial.println("Modo demo: configura con herramientas/configurar.py");
+    modo = Modo::Config;
+    config.iniciar();
+    Serial.println("Modo configuración: escanea el QR del reloj con tu celular");
   }
-  rep.iniciar();
-  if (!ajustes.configurado()) avisar("Modo demo · sin configurar", 3000);
   Serial.printf("Pantalla %dx%d, rotacion %d\n", M5.Display.width(), M5.Display.height(), M5.Display.getRotation());
 }
 
@@ -162,23 +217,56 @@ void loop() {
   entrada.actualizar(cola);
   for (uint8_t i = 0; i < cola.n; i++) manejar(cola.items[i]);
 
-  rep.actualizar(ahora);
-  if (ui.vista == Vista::Dispositivos && ahora - ultimaListaDispositivos > 8000) {  // mantener la lista al día
-    rep.pedirDispositivos();
-    ultimaListaDispositivos = ahora;
+  // G1 + G2 tres segundos: entrar a la configuración (o salir, si el reloj ya estaba configurado)
+  uint32_t msCombo = entrada.msCombo();
+  if (msCombo >= 3000) {
+    bool entrar = modo != Modo::Config || !ajustes.configurado();
+    ajustes.marcarConfiguracion(entrar);
+    vibrar(120);
+    delay(150);
+    ESP.restart();
   }
-  String aviso = rep.tomarAviso();
-  if (aviso.length()) avisar(aviso, 1800);
+
+  if (modo == Modo::Config || modo == Modo::Demo) {
+    config.actualizar();
+    // Si desde el celular avanzan la configuración, el reloj vuelve a mostrarla
+    if (modo == Modo::Demo && config.estado().paso != PasoConfig::RedReloj) modo = Modo::Config;
+    if (config.estado().paso == PasoConfig::Listo) {
+      if (!listoDesde) listoDesde = ahora;
+      if (ahora - listoDesde > 2500) ESP.restart();  // arrancar ya conectado a Spotify
+    }
+  }
+  if (modo != Modo::Config) {
+    rep.actualizar(ahora);
+    if (ui.vista == Vista::Dispositivos && ahora - ultimaListaDispositivos > 8000) {  // mantener la lista al día
+      rep.pedirDispositivos();
+      ultimaListaDispositivos = ahora;
+    }
+    String aviso = rep.tomarAviso();
+    if (aviso.length()) avisar(aviso, 1800);
+  }
 
   if (vibraHasta && ahora >= vibraHasta) {
     M5.Power.setVibration(0);
     vibraHasta = 0;
   }
 
-  // Redibujar al haber cambios, mientras hay capas temporales o el dedo está encima, y 4 veces por segundo para el progreso
-  bool animando = ahora < ui.volumenHasta + 50 || ahora < ui.avisoHasta + 50 || entrada.dedoEnPantalla();
+  // Redibujar al haber cambios, mientras hay animaciones o el dedo está encima, y 4 veces por segundo
+  bool animando = ahora < ui.volumenHasta + 50 || ahora < ui.avisoHasta + 50 || entrada.dedoEnPantalla() ||
+                  msCombo > 0 || modo == Modo::Config;
   if (sucio || (animando && ahora - ultimoDibujo >= 33) || ahora - ultimoDibujo >= 250) {
-    pantalla.dibujar(rep, ui, ahora);
+    if (modo == Modo::Config) {
+      pantalla.dibujarConfig(config.estado(), ahora);
+    } else {
+      pantalla.dibujar(rep, ui, ahora);
+      if (modo == Modo::Demo && pasoTutorial < PASOS_TUTORIAL && ahora >= tutorialPausaHasta) {
+        const PasoTutorial& p = TUTORIAL[pasoTutorial];
+        pantalla.superponerTutorial(pasoTutorial + 1, PASOS_TUTORIAL, p.titulo, p.texto, "Inténtalo para seguir",
+                                    p.orilla);
+      }
+    }
+    if (msCombo > 0) pantalla.superponerReconfig(msCombo / 3000.0f);
+    pantalla.enviar();
     ultimoDibujo = ahora;
     sucio = false;
   }

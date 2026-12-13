@@ -13,3 +13,8 @@ constexpr uint16_t VIBRA_MS = 35;
 
 // Brillo de la pantalla (0-255).
 constexpr uint8_t BRILLO = 160;
+
+// Página puente para el inicio de sesión desde el celular (GitHub Pages del repositorio).
+// Spotify solo regresa a páginas HTTPS; esta página reenvía al reloj en tu red local.
+// Si haces un fork y publicas tu propia página, cambia esta dirección.
+#define REDIRECT_URI_PUENTE "https://dmian0.github.io/stopwatch-now-playing/callback.html"

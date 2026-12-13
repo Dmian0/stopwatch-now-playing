@@ -28,6 +28,34 @@ void Ajustes::cargar() {
   }
   clientId = p.getString("client", "");
   refreshToken = p.getString("refresh", "");
+  pedirConfiguracion = p.getBool("modocfg", false);
+  p.end();
+}
+
+void Ajustes::guardarClientId(const String& id) {
+  clientId = id;
+  Preferences p;
+  p.begin(ESPACIO, false);
+  p.putString("client", id);
+  p.end();
+}
+
+void Ajustes::guardarRedPrincipal(const String& nombre, const String& clave) {
+  RedGuardada nuevas[MAX_REDES];
+  uint8_t n = 0;
+  nuevas[n++] = {nombre, clave};
+  for (uint8_t i = 0; i < nRedes && n < MAX_REDES; i++)
+    if (redes[i].nombre != nombre) nuevas[n++] = redes[i];
+  for (uint8_t i = 0; i < n; i++) redes[i] = nuevas[i];
+  nRedes = n;
+  guardarRedes();
+}
+
+void Ajustes::marcarConfiguracion(bool pedir) {
+  pedirConfiguracion = pedir;
+  Preferences p;
+  p.begin(ESPACIO, false);
+  p.putBool("modocfg", pedir);
   p.end();
 }
 

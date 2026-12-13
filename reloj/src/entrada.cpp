@@ -58,8 +58,24 @@ void Entrada::actualizar(ColaEventos& cola) {
   // Botones físicos
   static const Evento EV_G1[] = {Evento::Ninguno, Evento::G1Clic, Evento::G1Doble, Evento::G1Mantener};
   static const Evento EV_G2[] = {Evento::Ninguno, Evento::G2Clic, Evento::G2Doble, Evento::G2Mantener};
-  uint8_t r1 = g1_.actualizar(BOTON_G1.isPressed(), ahora);
-  uint8_t r2 = g2_.actualizar(BOTON_G2.isPressed(), ahora);
+  bool p1 = BOTON_G1.isPressed(), p2 = BOTON_G2.isPressed();
+  uint8_t r1 = g1_.actualizar(p1, ahora);
+  uint8_t r2 = g2_.actualizar(p2, ahora);
+  // G1 + G2 juntos = gesto de "volver a configurar": suprime las funciones normales de ambos
+  if (p1 && p2) {
+    if (!comboDesde_) comboDesde_ = ahora;
+    comboActivo_ = true;
+    g1_.cancelar();
+    g2_.cancelar();
+  } else {
+    comboDesde_ = 0;
+    if (!p1 && !p2) comboActivo_ = false;
+  }
+  if (comboActivo_) {
+    r1 = r2 = 0;
+    if (p1) g1_.cancelar();
+    if (p2) g2_.cancelar();
+  }
   if (r1) cola.meter({EV_G1[r1]});
   if (r2) cola.meter({EV_G2[r2]});
 
