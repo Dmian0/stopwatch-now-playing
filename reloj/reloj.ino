@@ -44,6 +44,7 @@ const PasoTutorial TUTORIAL[] = {
 constexpr int PASOS_TUTORIAL = sizeof(TUTORIAL) / sizeof(TUTORIAL[0]);
 int pasoTutorial = PASOS_TUTORIAL;  // PASOS_TUTORIAL = terminado
 uint32_t tutorialPausaHasta = 0;    // tras cada paso, un momento para ver el efecto
+bool finTutorial = false;           // pantalla "¡Terminaste!" con seguir / salir
 
 // Medición (diagnóstico): cuánto tardan los cuadros y las vueltas del programa
 uint32_t ultimaBateria = 0;
@@ -124,7 +125,28 @@ void manejar(const EventoEntrada& ev) {
       ultimaBateria = 0;  // volver a leer la batería en seguida
       pasoTutorial = 0;
       tutorialPausaHasta = 0;
+      finTutorial = false;
       vibrar();
+    }
+    sucio = true;
+    return;
+  }
+
+  if (modo == Modo::Demo && finTutorial) {
+    if (ahora < tutorialPausaHasta || ev.tipo != Evento::Toque) return;
+    int b = pantalla.botonFinTutorial(ev.x, ev.y);
+    if (b == 0) {  // seguir probando el demo libremente
+      finTutorial = false;
+      vibrar();
+    } else if (b == 1) {  // salir: al tablero si ya estaba configurado; si no, a la configuración
+      vibrar();
+      if (ajustes.configurado()) {
+        ajustes.marcarConfiguracion(false);
+        delay(150);
+        ESP.restart();
+      }
+      finTutorial = false;
+      modo = Modo::Config;
     }
     sucio = true;
     return;
@@ -138,7 +160,7 @@ void manejar(const EventoEntrada& ev) {
     tutorialPausaHasta = ahora + (ev.tipo == Evento::Giro ? 1800 : 1300);
     if (pasoTutorial == PASOS_TUTORIAL) {
       ui.bloqueado = false;
-      avisar("¡Listo! Ya sabes usarlo", 3000);
+      finTutorial = true;  // tras ver el efecto del último paso aparece "¡Terminaste!"
     }
   }
 
@@ -337,9 +359,13 @@ void loop() {
   if (sucio || (animando && ahora - ultimoDibujo >= 33) || ahora - ultimoDibujo >= 250) {
     if (modo == Modo::Config) {
       pantalla.dibujarConfig(config.estado(), ahora);
+    } else if (modo == Modo::Demo && finTutorial && ahora >= tutorialPausaHasta) {
+      pantalla.dibujarFinTutorial();
     } else if (modo == Modo::Demo && pasoTutorial < PASOS_TUTORIAL && ahora >= tutorialPausaHasta) {
       const PasoTutorial& p = TUTORIAL[pasoTutorial];
-      pantalla.dibujarTutorial(pasoTutorial + 1, PASOS_TUTORIAL, p.titulo, p.texto, "Inténtalo para seguir", p.orilla);
+      int boton = pasoTutorial == 5 ? 1 : pasoTutorial == 6 ? 2 : 0;  // pasos de G1 y G2: marcar el botón
+      pantalla.dibujarTutorial(pasoTutorial + 1, PASOS_TUTORIAL, p.titulo, p.texto, "Inténtalo para seguir", p.orilla,
+                               boton);
       if (ahora < ui.avisoHasta) pantalla.superponerAviso(ui.aviso);
     } else {
       pantalla.dibujar(rep, ui, ahora);

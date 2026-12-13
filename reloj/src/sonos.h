@@ -29,6 +29,9 @@ class Sonos {
   int reiniciarCancion(int g);           // Seek a 0:00:00 (si "Previous" no está disponible)
   int fijarVolumen(int g, int volumen);  // volumen del grupo
   int leerVolumen(int g);                // -1 si falla
+  // Aleatorio y repetir (repetir: 0 no, 1 la lista, 2 la canción)
+  int fijarModo(int g, bool aleatorio, uint8_t repetir);
+  bool leerModo(int g, bool& aleatorio, uint8_t& repetir);
 
   Grupo grupos[MAX_GRUPOS];
   uint8_t n = 0;

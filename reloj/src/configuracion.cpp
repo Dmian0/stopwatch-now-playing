@@ -20,7 +20,7 @@ const IPAddress IP_RELOJ(192, 168, 4, 1);
 
 const char* ALCANCES =
     "user-read-playback-state user-modify-playback-state user-read-currently-playing user-library-read "
-    "user-library-modify";
+    "user-library-modify playlist-read-private playlist-read-collaborative user-read-recently-played";
 
 String escaparHtml(const String& s) {
   String r;

@@ -269,6 +269,25 @@ void Pantalla::vistaDispositivos(const EstadoReproduccion& e, uint8_t desp) {
                          y0 + FILAS_DISPOSITIVOS * alto + 12, GRIS);
 }
 
+void Pantalla::iconoAleatorio(int x, int y, uint32_t c) {
+  // dos flechas que se cruzan
+  lienzo_.drawWideLine(x - 7, y - 5, x + 5, y + 5, 1.2f, c);
+  lienzo_.drawWideLine(x - 7, y + 5, x + 5, y - 5, 1.2f, c);
+  lienzo_.fillTriangle(x + 8, y - 5, x + 3, y - 8, x + 3, y - 2, c);
+  lienzo_.fillTriangle(x + 8, y + 5, x + 3, y + 2, x + 3, y + 8, c);
+}
+
+void Pantalla::iconoRepetir(int x, int y, uint32_t c, bool una) {
+  // lazo con flecha; con "1" adentro si repite la canción
+  lienzo_.drawWideLine(x - 7, y - 4, x + 5, y - 4, 1.2f, c);
+  lienzo_.drawWideLine(x + 7, y + 4, x - 5, y + 4, 1.2f, c);
+  lienzo_.drawWideLine(x - 7, y - 4, x - 7, y + 1, 1.2f, c);
+  lienzo_.drawWideLine(x + 7, y + 4, x + 7, y - 1, 1.2f, c);
+  lienzo_.fillTriangle(x + 8, y - 4, x + 3, y - 7, x + 3, y - 1, c);
+  lienzo_.fillTriangle(x - 8, y + 4, x - 3, y + 1, x - 3, y + 7, c);
+  if (una) lienzo_.fillRect(x - 1, y - 2, 2, 5, c);
+}
+
 // --- Mis playlists -----------------------------------------------------------
 namespace {
 constexpr int LISTA_Y0 = 166, LISTA_Y_MAX = 398, ALTO_ELEM = 52, ALTO_ENC = 30;
@@ -300,11 +319,18 @@ void Pantalla::vistaListas(const EstadoReproduccion& e, uint8_t desp, Reproducto
   const char* rep[] = {"Repetir", "Repetir", "Repetir 1"};
   for (int k = 0; k < 2; k++) {
     bool activo = k == 0 ? e.aleatorio : e.repetir > 0;
-    int cx = C + (k == 0 ? -64 : 64);
-    lienzo_.fillSmoothRoundRect(cx - 60, 132 - 18, 120, 36, 18, activo ? NARANJA : 0x2A2A2C);
+    int cx = C + (k == 0 ? -66 : 66);
+    uint32_t tinta = activo ? 0x111111 : BLANCO;
+    lienzo_.fillSmoothRoundRect(cx - 62, 132 - 18, 124, 36, 18, activo ? NARANJA : 0x2A2A2C);
     lienzo_.setFont(&fEtiqueta.vlw);
-    lienzo_.setTextColor(activo ? 0x111111 : BLANCO);
-    lienzo_.drawString(k == 0 ? "Aleatorio" : rep[e.repetir % 3], cx, 132);
+    String texto = k == 0 ? "Aleatorio" : rep[e.repetir % 3];
+    int x0 = cx - (16 + 6 + lienzo_.textWidth(texto)) / 2;  // ícono + espacio + texto, centrados
+    if (k == 0) iconoAleatorio(x0 + 8, 132, tinta);
+    else iconoRepetir(x0 + 8, 132, tinta, e.repetir == 2);
+    lienzo_.setTextDatum(textdatum_t::middle_left);
+    lienzo_.setTextColor(tinta);
+    lienzo_.drawString(texto, x0 + 22, 132);
+    lienzo_.setTextDatum(textdatum_t::middle_center);
   }
 
   if (e.nListas == 0) {
@@ -528,10 +554,33 @@ void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
   }
 }
 
+void Pantalla::arcoOrilla(float grados, float medioAncho, uint32_t color) {
+  // Pinta un tramo del anillo del borde (0° = arriba, sentido horario), con bordes suaves
+  int32_t centro = grados / 360.0f * 65536, ancho = medioAncho / 360.0f * 65536;
+  for (uint32_t i = 0; i < anilloN; i++) {
+    int32_t d = (int32_t)anilloPx[i].ang - centro;
+    if (d > 32768) d -= 65536;
+    if (d < -32768) d += 65536;
+    if (abs(d) > ancho) continue;
+    lienzo_.drawPixel(anilloPx[i].x, anilloPx[i].y, escalar(color, anilloPx[i].cob));
+  }
+}
+
 void Pantalla::dibujarTutorial(int paso, int total, const char* titulo, const char* texto, const char* pista,
-                               bool resaltarOrilla) {
+                               bool resaltarOrilla, int boton) {
   lienzo_.fillScreen(NEGRO);
-  if (resaltarOrilla) anillo(0.30f, AZUL);
+  if (boton) {
+    // G1 está arriba a la derecha (~las 2) y G2 arriba a la izquierda (~las 10), como en la caja del reloj
+    float grados = boton == 1 ? 60.0f : 300.0f;
+    uint32_t color = boton == 1 ? 0x4A7BF7 : 0xF5B841;
+    arcoOrilla(grados, 16.0f, color);
+    float a = grados * DEG_TO_RAD;
+    lienzo_.setFont(&fEtiqueta.vlw);
+    lienzo_.setTextDatum(textdatum_t::middle_center);
+    lienzo_.setTextColor(color);
+    lienzo_.drawString(boton == 1 ? "G1" : "G2", C + 188 * sinf(a), C - 188 * cosf(a));
+  }
+  if (resaltarOrilla) arcoOrilla(60.0f, 55.0f, AZUL);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(resaltarOrilla ? AZUL : NARANJA);
   textoCentrado(String(paso) + " DE " + String(total), 140, 300);
@@ -551,6 +600,27 @@ void Pantalla::dibujarTutorial(int paso, int total, const char* titulo, const ch
   lienzo_.setFont(&fChica.vlw);
   lienzo_.setTextColor(GRIS_OSCURO);
   textoCentrado(pista, 350, 300);
+}
+
+void Pantalla::dibujarFinTutorial() {
+  lienzo_.fillScreen(NEGRO);
+  lienzo_.fillSmoothCircle(C, 148, 40, NARANJA);
+  lienzo_.drawWideLine(C - 17, 150, C - 5, 162, 4.0f, NEGRO);
+  lienzo_.drawWideLine(C - 5, 162, C + 19, 136, 4.0f, NEGRO);
+  lienzo_.setFont(&fTitulo.vlw);
+  lienzo_.setTextColor(BLANCO);
+  textoCentrado("¡Terminaste!", 222, 340);
+  lienzo_.setFont(&fArtista.vlw);
+  lienzo_.setTextColor(GRIS);
+  textoCentrado("Ya sabes usar tu reloj", 260, 340);
+  const char* textos[] = {"Seguir en el demo", "Salir"};
+  for (int i = 0; i < 2; i++) {
+    int y = 318 + i * 64;
+    lienzo_.fillSmoothRoundRect(C - 130, y - 25, 260, 50, 25, i == 1 ? NARANJA : 0x2A2A2C);
+    lienzo_.setFont(&fLista.vlw);
+    lienzo_.setTextColor(i == 1 ? 0x111111 : BLANCO);
+    textoCentrado(textos[i], y, 240);
+  }
 }
 
 void Pantalla::superponerReconfig(float f) {

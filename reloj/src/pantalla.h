@@ -29,8 +29,17 @@ class Pantalla {
   void dibujarConfig(const EstadoConfig& c, uint32_t ahora);
   // Pantalla del recorrido del demo, sola sobre fondo negro (sin el tablero detrás: oscurecerlo píxel por
   // píxel triplicaba el tiempo de cada cuadro y el táctil dejaba de detectar deslizamientos)
+  // boton: 0 ninguno, 1 marca G1 en la orilla, 2 marca G2
   void dibujarTutorial(int paso, int total, const char* titulo, const char* texto, const char* pista,
-                       bool resaltarOrilla);
+                       bool resaltarOrilla, int boton = 0);
+  void dibujarFinTutorial();
+  // Fin del recorrido: 0 = seguir en el demo, 1 = salir, -1 = nada
+  int botonFinTutorial(int16_t x, int16_t y) const {
+    if (abs(x - 234) > 130) return -1;
+    if (abs(y - 318) < 26) return 0;
+    if (abs(y - 382) < 26) return 1;
+    return -1;
+  }
   void superponerReconfig(float fraccion);
   void superponerAviso(const String& txt) { avisoAbajo(txt); }
   void enviar();
@@ -59,6 +68,9 @@ class Pantalla {
   void capaVolumen(const EstadoReproduccion& e);
   void avisoAbajo(const String& txt);
   void candado(int x);
+  void arcoOrilla(float grados, float medioAncho, uint32_t color);
+  void iconoAleatorio(int x, int y, uint32_t color);
+  void iconoRepetir(int x, int y, uint32_t color, bool una);
   void bateria(int nivel, bool cargando);
   void portada(const Pista& p, M5Canvas* img, int x, int y, int lado, bool pausada);
   void corazon(int x, int y, int r, uint32_t color);

@@ -41,6 +41,9 @@ ALCANCES = " ".join([
     "user-read-currently-playing",
     "user-library-read",
     "user-library-modify",
+    "playlist-read-private",
+    "playlist-read-collaborative",
+    "user-read-recently-played",
 ])
 
 
