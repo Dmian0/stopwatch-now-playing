@@ -2,6 +2,14 @@
 
 Lo más reciente arriba. Cada entrada corresponde a un cambio probado en el reloj (ver los commits para el detalle).
 
+## 2026-12-13 · Ajustes y portadas más rápidas
+
+- **Ajustes** (G1 + G2 → Ajustes): atenuar la pantalla tras 15 s / 30 s / 1 min / 5 min (baja el brillo, no
+  se apaga; el primer toque solo la despierta), brillo, vibración y color principal (verde, azul, rojo,
+  amarillo, morado, naranja). (`03c1e08`)
+- **Portadas más rápidas:** se reutiliza la imagen ya descargada para el otro tamaño y no se pide dos veces;
+  la portada grande pasó de ~0.9 s a ~0.4-0.7 s en modo Sonos. (`4063455`)
+
 ## 2026-12-12 · Modo Sonos y ajustes finos
 
 - **Modo Sonos:** el Sonos reproduce con su propia cuenta de Spotify y el reloj le pregunta todo a la bocina

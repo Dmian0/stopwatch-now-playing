@@ -5,10 +5,6 @@ Lo que falta, con lo que ya se sabe de cada cosa. Al terminar algo, quitarlo de 
 
 ## Por hacer
 
-- **Portadas más rápidas.** Tardan de 0.2 a 3 s (registro `imagen ... lista en N ms`): el reloj decodifica
-  JPEG de 640 px y los reduce. Ideas por medir: pedir imágenes más chicas cuando existan (Spotify da 300 y
-  64 px; las del Sonos son de 640), y escalar en múltiplos de 1/2, 1/4, 1/8 que el decodificador hace nativo.
-- **Apagar la pantalla sola** tras un rato sin uso, para ahorrar batería; encender con toque o botón.
 - **Avisos de GitHub y Claude Code** en el reloj (meta original): PRs, issues y avisos de sesiones de Claude Code.
   Sin diseñar: hay que decidir qué mostrar y de dónde sacarlo (probablemente vía un servicio, no directo).
 - **Release v0.1** en GitHub, con notas de la versión, y **post de LinkedIn** que apunte a la guía de

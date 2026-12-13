@@ -51,6 +51,7 @@ chip, para no mezclar el WiFi de configuración con el normal. Pasar de Config a
   hacia internet.
 - **Núcleo 0, tarea "spotify":** WiFi, Spotify Web API (TLS con conexión reutilizada), Sonos (HTTP local).
 - **Núcleo 0, tarea "imagenes":** descarga y decodifica portadas (JPEG) a lienzos de 200 px y 52 px.
+  Guarda los bytes de las últimas 6 descargas (para el otro tamaño) y no repite pedidos en camino.
 
 ### Datos compartidos
 
@@ -100,7 +101,8 @@ Alternativa por USB: `herramientas/configurar.py` habla con `ajustes.cpp` por el
 ## Lo guardado en el reloj (NVS, espacio `tablero`)
 
 `nredes`, `rn0..4`/`rc0..4` (redes), `client` (Client ID), `refresh` (token de renovación; Spotify puede
-rotarlo y se vuelve a guardar), `modocfg` (entrar a configuración al arrancar). Subir firmware no lo borra.
+rotarlo y se vuelve a guardar), `modocfg` (entrar a configuración al arrancar) y las preferencias de Ajustes:
+`atn`, `tatn`, `bri`, `vib`, `col`. Subir firmware no lo borra.
 
 ## Interfaz
 
