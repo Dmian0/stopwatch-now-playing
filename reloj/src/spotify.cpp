@@ -187,6 +187,10 @@ void ReproductorSpotify::elegirDispositivo(uint8_t i) {
   {
     Candado c(mtx_);
     if (i >= comp_.nDispositivos) return;
+    if (comp_.dispositivos[i].id.startsWith("sonos:")) {  // Spotify no permite pasar la música a un Sonos por su API
+      if (!comp_.dispositivos[i].activo) aviso_ = "Pásala al Sonos desde la app de Spotify";
+      return;
+    }
     for (int k = 0; k < comp_.nDispositivos; k++) comp_.dispositivos[k].activo = (k == i);
     id = comp_.dispositivos[i].id;
     version_++;
@@ -573,6 +577,9 @@ void ReproductorSpotify::consultarDispositivos() {
   if (api("GET", "/me/player/devices", "", &resp) != 200) return;
   JsonDocument doc;
   if (deserializeJson(doc, resp)) return;
+  // Spotify no lista los dispositivos restringidos (Sonos): se agregan los que el reloj encuentra en la red
+  if (sonos.n == 0 && (sonos.ultimoDescubrimiento() == 0 || millis() - sonos.ultimoDescubrimiento() > 60000))
+    sonos.descubrir();
   Candado c(mtx_);
   comp_.nDispositivos = 0;
   for (JsonObjectConst d : doc["devices"].as<JsonArrayConst>()) {
@@ -583,6 +590,13 @@ void ReproductorSpotify::consultarDispositivos() {
     x.activo = d["is_active"] | false;
     Serial.printf("disp: %s | tipo=%s activo=%d restringido=%d volumen=%d\n", x.nombre.c_str(), d["type"] | "?",
                   x.activo, (bool)(d["is_restricted"] | false), (bool)(d["supports_volume"] | false));
+  }
+  for (int g = 0; g < sonos.n && comp_.nDispositivos < 10; g++) {
+    Dispositivo& x = comp_.dispositivos[comp_.nDispositivos++];
+    x.id = "sonos:" + String(g);  // no es un id de Spotify: no se puede transferir por la API
+    x.nombre = sonos.grupos[g].nombres[0];
+    if (sonos.grupos[g].nMiembros > 1) x.nombre += " +" + String(sonos.grupos[g].nMiembros - 1);
+    x.activo = usarSonos() && sonosIdx_ == g;
   }
   version_++;
 }
