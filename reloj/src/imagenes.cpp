@@ -8,8 +8,10 @@
 CacheImagenes imagenes;
 
 namespace {
-NetworkClientSecure clienteImagenes;  // solo desde la tarea de imágenes
+NetworkClientSecure clienteImagenes;  // solo desde la tarea de imágenes (i.scdn.co, HTTPS)
+NetworkClient clienteLocal;           // portadas del Sonos en la red local (http://ip:1400/getaa?...)
 HTTPClient httpImagenes;              // mismo objeto siempre: reutiliza la conexión
+HTTPClient httpLocal;
 
 class Candado {
  public:
@@ -119,13 +121,15 @@ void CacheImagenes::bucle() {
 }
 
 M5Canvas* CacheImagenes::bajar(const char* url, int anchoOriginal, int lado, int radio) {
-  HTTPClient& http = httpImagenes;
-  http.setReuse(true);  // las imágenes vienen del mismo servidor: reutilizar la conexión
+  bool local = strncmp(url, "http://", 7) == 0;  // portada del Sonos (red local)
+  HTTPClient& http = local ? httpLocal : httpImagenes;
+  http.setReuse(!local);  // las de Spotify vienen del mismo servidor: reutilizar la conexión
   http.setConnectTimeout(5000);
   http.setTimeout(6000);
-  if (!http.begin(clienteImagenes, url)) return nullptr;
+  bool ok = local ? http.begin(clienteLocal, url) : http.begin(clienteImagenes, url);
+  if (!ok) return nullptr;
   int codigo = http.GET();
-  if (codigo < 0) clienteImagenes.stop();  // conexión muerta: abrir una nueva la próxima vez
+  if (codigo < 0 && !local) clienteImagenes.stop();  // conexión muerta: abrir una nueva la próxima vez
   int largo = http.getSize();
   if (codigo != 200 || largo <= 0 || largo > 400000) {
     Serial.printf("imagen: HTTP %d, %d bytes\n", codigo, largo);

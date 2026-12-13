@@ -106,6 +106,7 @@ bool Sonos::leerTopologia(const IPAddress& ip) {
       String nombre = atributo(xml, m, mFin, "ZoneName");
       if (uuid == coord) {
         grupo.coordinadora = ipDeLocation(atributo(xml, m, mFin, "Location"));
+        grupo.uuid = uuid;
         // la coordinadora va primero
         for (int k = min<int>(grupo.nMiembros, MAX_MIEMBROS - 1); k > 0; k--) grupo.nombres[k] = grupo.nombres[k - 1];
         grupo.nombres[0] = nombre;
@@ -188,6 +189,174 @@ int Sonos::fijarVolumen(int g, int v) {
   return soap(ip, "/MediaRenderer/GroupRenderingControl/Control", "GroupRenderingControl", "SetGroupVolume",
               "<InstanceID>0</InstanceID><DesiredVolume>" + String(constrain(v, 0, 100)) + "</DesiredVolume>",
               nullptr);
+}
+
+int Sonos::fijarModo(int g, bool aleatorio, uint8_t repetir) {
+  if (g < 0 || g >= n) return -1;
+  // Modos de AVTransport en Sonos (como SoCo: PLAY_MODES)
+  const char* modo = aleatorio ? (repetir == 2 ? "SHUFFLE_REPEAT_ONE" : repetir == 1 ? "SHUFFLE" : "SHUFFLE_NOREPEAT")
+                               : (repetir == 2 ? "REPEAT_ONE" : repetir == 1 ? "REPEAT_ALL" : "NORMAL");
+  return soap(grupos[g].coordinadora, "/MediaRenderer/AVTransport/Control", "AVTransport", "SetPlayMode",
+              String("<InstanceID>0</InstanceID><NewPlayMode>") + modo + "</NewPlayMode>", nullptr);
+}
+
+bool Sonos::leerModo(int g, bool& aleatorio, uint8_t& repetir) {
+  if (g < 0 || g >= n) return false;
+  String resp;
+  if (soap(grupos[g].coordinadora, "/MediaRenderer/AVTransport/Control", "AVTransport", "GetTransportSettings",
+           "<InstanceID>0</InstanceID>", &resp) != 200)
+    return false;
+  String m = entreEtiquetas(resp, "PlayMode");
+  if (!m.length()) return false;
+  aleatorio = m.startsWith("SHUFFLE");
+  repetir = m.endsWith("REPEAT_ONE") ? 2 : (m == "REPEAT_ALL" || m == "SHUFFLE") ? 1 : 0;
+  return true;
+}
+
+namespace {
+String escaparXml(const String& s) {
+  String r;
+  for (char c : s) {
+    if (c == '&') r += "&amp;";
+    else if (c == '<') r += "&lt;";
+    else if (c == '>') r += "&gt;";
+    else if (c == '"') r += "&quot;";
+    else r += c;
+  }
+  return r;
+}
+
+uint32_t aMs(const String& hms) {  // "0:03:33" -> ms
+  int h = 0, m = 0, sg = 0;
+  sscanf(hms.c_str(), "%d:%d:%d", &h, &m, &sg);
+  return ((h * 60 + m) * 60 + sg) * 1000UL;
+}
+
+// Lo mismo que el ShareLink de SoCo: prefijo, id del elemento y clase según el tipo
+bool datosShareLink(const String& uri, String& encolar, String& id, String& clase) {
+  String cod = uri;
+  cod.replace(":", "%3a");
+  if (uri.startsWith("spotify:track:")) {
+    encolar = cod;
+    id = "00032020" + cod;
+    clase = "object.item.audioItem.musicTrack";
+  } else if (uri.startsWith("spotify:playlist:")) {
+    encolar = "x-rincon-cpcontainer:1006206c" + cod;
+    id = "1006206c" + cod;
+    clase = "object.container.playlistContainer";
+  } else if (uri.startsWith("spotify:album:")) {
+    encolar = "x-rincon-cpcontainer:1004206c" + cod;
+    id = "00040000" + cod;
+    clase = "object.container.album.musicAlbum";
+  } else {
+    return false;
+  }
+  return true;
+}
+}  // namespace
+
+int Sonos::reproducirSpotify(int g, const String* uris, int cuantos) {
+  if (g < 0 || g >= n || !grupos[g].uuid.length()) return -1;
+  const IPAddress& ip = grupos[g].coordinadora;
+  const char* AV = "/MediaRenderer/AVTransport/Control";
+  soap(ip, AV, "AVTransport", "RemoveAllTracksFromQueue", "<InstanceID>0</InstanceID>", nullptr);
+  int agregadas = 0;
+  for (int i = 0; i < cuantos; i++) {
+    String encolar, id, clase;
+    if (!datosShareLink(uris[i], encolar, id, clase)) continue;
+    const int servicios[] = {3079, 2311};
+    for (int sv : servicios) {
+      if (servicio_ && sv != servicio_) continue;  // ya sabemos cuál funciona
+      String meta = "<DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" "
+                    "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" "
+                    "xmlns:r=\"urn:schemas-rinconnetworks-com:metadata-1-0/\" "
+                    "xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\"><item id=\"" +
+                    id + "\" parentID=\"-1\" restricted=\"true\"><dc:title></dc:title><upnp:class>" + clase +
+                    "</upnp:class><desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">"
+                    "SA_RINCON" + String(sv) + "_X_#Svc" + String(sv) + "-0-Token</desc></item></DIDL-Lite>";
+      int r = soap(ip, AV, "AVTransport", "AddURIToQueue",
+                   "<InstanceID>0</InstanceID><EnqueuedURI>" + escaparXml(encolar) + "</EnqueuedURI><EnqueuedURIMetaData>" +
+                       escaparXml(meta) +
+                       "</EnqueuedURIMetaData><DesiredFirstTrackNumberEnqueued>0</DesiredFirstTrackNumberEnqueued>"
+                       "<EnqueueAsNext>0</EnqueueAsNext>",
+                   nullptr);
+      if (r == 200) {
+        servicio_ = sv;
+        agregadas++;
+        break;
+      }
+    }
+  }
+  if (!agregadas) return -2;
+  soap(ip, AV, "AVTransport", "SetAVTransportURI",
+       "<InstanceID>0</InstanceID><CurrentURI>x-rincon-queue:" + grupos[g].uuid +
+           "#0</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>",
+       nullptr);
+  irAPista(g, 1);
+  return orden(g, "Play");
+}
+
+int Sonos::irAPista(int g, int pista) {
+  if (g < 0 || g >= n) return -1;
+  return soap(grupos[g].coordinadora, "/MediaRenderer/AVTransport/Control", "AVTransport", "Seek",
+              "<InstanceID>0</InstanceID><Unit>TRACK_NR</Unit><Target>" + String(pista) + "</Target>", nullptr);
+}
+
+bool Sonos::leerEstado(int g, EstadoSonos& e) {
+  if (g < 0 || g >= n) return false;
+  const IPAddress& ip = grupos[g].coordinadora;
+  const char* AV = "/MediaRenderer/AVTransport/Control";
+  String r;
+  if (soap(ip, AV, "AVTransport", "GetMediaInfo", "<InstanceID>0</InstanceID>", &r) != 200) return false;
+  e.enCola = entreEtiquetas(r, "CurrentURI").startsWith("x-rincon-queue:");
+  if (soap(ip, AV, "AVTransport", "GetTransportInfo", "<InstanceID>0</InstanceID>", &r) != 200) return false;
+  String st = entreEtiquetas(r, "CurrentTransportState");
+  e.reproduciendo = st == "PLAYING" || st == "TRANSITIONING";
+  e.pausado = st == "PAUSED_PLAYBACK";
+  if (!e.enCola) return true;
+  if (soap(ip, AV, "AVTransport", "GetPositionInfo", "<InstanceID>0</InstanceID>", &r) != 200) return false;
+  e.pista = entreEtiquetas(r, "Track").toInt();
+  e.posMs = aMs(entreEtiquetas(r, "RelTime"));
+  e.durMs = aMs(entreEtiquetas(r, "TrackDuration"));
+  String md = desescapar(entreEtiquetas(r, "TrackMetaData"));
+  e.titulo = desescapar(entreEtiquetas(md, "dc:title"));
+  e.artista = desescapar(entreEtiquetas(md, "dc:creator"));
+  String arte = desescapar(entreEtiquetas(md, "upnp:albumArtURI"));
+  e.arte = arte.startsWith("http") ? arte : "http://" + ip.toString() + ":1400" + arte;
+  String uriPista = entreEtiquetas(r, "TrackURI");
+  int i = uriPista.indexOf("spotify%3atrack%3a");
+  e.uriSpotify = i >= 0 ? "spotify:track:" + uriPista.substring(i + 18, i + 40) : String();
+  return true;
+}
+
+int Sonos::leerCola(int g, int desde, int cuantos, String* titulos, String* artistas, String* artes) {
+  if (g < 0 || g >= n || desde < 1) return 0;
+  String r;
+  if (soap(grupos[g].coordinadora, "/MediaServer/ContentDirectory/Control", "ContentDirectory", "Browse",
+           "<ObjectID>Q:0</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag>"
+           "<Filter>dc:title,dc:creator,upnp:albumArtURI</Filter><StartingIndex>" +
+               String(desde - 1) + "</StartingIndex><RequestedCount>" + String(cuantos) +
+               "</RequestedCount><SortCriteria></SortCriteria>",
+           &r) != 200)
+    return 0;
+  String res = desescapar(entreEtiquetas(r, "Result"));
+  int leidas = 0, pos = 0;
+  while (leidas < cuantos) {
+    int a = res.indexOf("<item ", pos);
+    if (a < 0) break;
+    int b = res.indexOf("</item>", a);
+    if (b < 0) break;
+    String it = res.substring(a, b);
+    titulos[leidas] = desescapar(entreEtiquetas(it, "dc:title"));
+    artistas[leidas] = desescapar(entreEtiquetas(it, "dc:creator"));
+    String arte = desescapar(entreEtiquetas(it, "upnp:albumArtURI"));
+    artes[leidas] = arte.length() && !arte.startsWith("http")
+                        ? "http://" + grupos[g].coordinadora.toString() + ":1400" + arte
+                        : arte;
+    leidas++;
+    pos = b;
+  }
+  return leidas;
 }
 
 int Sonos::leerVolumen(int g) {

@@ -23,7 +23,7 @@ class CacheImagenes {
   bool enCache(const String& url, int lado);
 
   struct Pedido {
-    char url[160];
+    char url[240];  // las portadas del Sonos traen URLs largas
     int16_t ancho, lado, radio;
   };
   struct Entrada {

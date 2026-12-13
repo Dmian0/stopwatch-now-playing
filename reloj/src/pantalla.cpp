@@ -191,13 +191,31 @@ void Pantalla::vistaReproduciendo(const EstadoReproduccion& e, M5Canvas* img) {
   lienzo_.setFont(&fChica.vlw);
   lienzo_.setTextColor(GRIS_OSCURO);
   String t = mmss(e.posMs) + "  ·  " + mmss(e.actual.duracionMs);
+  // Renglón: tiempo [♥] [SONOS], centrado como grupo
+  int wT = lienzo_.textWidth(t);
+  lienzo_.setFont(&fEtiqueta.vlw);
+  int wB = e.enSonos ? lienzo_.textWidth("SONOS") + 20 : 0;
+  int total = wT + (e.meGusta ? 30 : 0) + (e.enSonos ? 12 + wB : 0);
+  int x = C - total / 2;
+  lienzo_.setFont(&fChica.vlw);
+  lienzo_.setTextColor(GRIS_OSCURO);
+  lienzo_.setTextDatum(textdatum_t::middle_left);
+  lienzo_.drawString(t, x, y);
+  x += wT;
   if (e.meGusta) {
-    int w = lienzo_.textWidth(t);
-    lienzo_.drawString(t, C - 14, y);
-    corazon(C - 14 + w / 2 + 20, y, 9, ACENTO);
-  } else {
-    lienzo_.drawString(t, C, y);
+    corazon(x + 18, y, 9, ACENTO);
+    x += 30;
   }
+  if (e.enSonos) {  // etiqueta "SONOS": la bocina reproduce su propia cola (modo Sonos)
+    x += 12;
+    lienzo_.drawRoundRect(x, y - 13, wB, 26, 13, ACENTO);
+    lienzo_.drawRoundRect(x + 1, y - 12, wB - 2, 24, 12, ACENTO);
+    lienzo_.setFont(&fEtiqueta.vlw);
+    lienzo_.setTextColor(ACENTO);
+    lienzo_.setTextDatum(textdatum_t::middle_center);
+    lienzo_.drawString("SONOS", x + wB / 2, y + 1);
+  }
+  lienzo_.setTextDatum(textdatum_t::middle_center);
 }
 
 int Pantalla::filaEn(Vista v, int16_t y, uint8_t n, uint8_t desp) const {
@@ -313,7 +331,7 @@ void Pantalla::vistaListas(const EstadoReproduccion& e, uint8_t desp, Reproducto
   lienzo_.setTextDatum(textdatum_t::middle_center);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(ACENTO);
-  lienzo_.drawString("MIS PLAYLISTS", C, 92);
+  lienzo_.drawString(e.destinoSonos ? "MIS PLAYLISTS · SONOS" : "MIS PLAYLISTS", C, 92);
 
   // Aleatorio y repetir
   const char* rep[] = {"Repetir", "Repetir", "Repetir 1"};

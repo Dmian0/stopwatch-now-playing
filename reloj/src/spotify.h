@@ -33,7 +33,7 @@ class ReproductorSpotify : public Reproductor {
 
   enum class Orden : uint8_t {
     Play, Pausa, Siguiente, Anterior, MeGusta, QuitarMeGusta, SaltarN, Transferir, Dispositivos,
-    Lista, Aleatorio, Repetir, Listas
+    Lista, Aleatorio, Repetir, Listas, LlevarASonos
   };
   struct Comando {
     Orden orden;
@@ -59,6 +59,12 @@ class ReproductorSpotify : public Reproductor {
   void consultarDispositivos();
   void consultarListas();
   void ponerLista(const String& uri);
+  // Modo Sonos
+  bool consultarModoSonos();  // true si el Sonos reproduce su propia cola (y llena el estado con sus datos)
+  void llevarASonos(int g);
+  void ponerEnSonos(int g, const String& uri);
+  bool enModoSonos() const { return modoSonos_ && grupoSonos_ >= 0; }
+  int grupoDestino() const { return usarSonos() ? sonosIdx_ : (enModoSonos() ? grupoSonos_ : -1); }
   void enviarVolumenSiToca();
 
   // Compartido entre tareas (proteger con mtx_)
@@ -87,6 +93,12 @@ class ReproductorSpotify : public Reproductor {
   String ultimoError_;           // cuerpo de la última respuesta de error de Spotify
   bool reintentando_ = false;
   bool usarSonos() const { return dispRestringido_ && sonosIdx_ >= 0; }
+  bool modoSonos_ = false;   // el Sonos reproduce su propia cola (Spotify no lo ve)
+  int grupoSonos_ = -1;      // grupo en modo Sonos (o el último usado)
+  String contextoSonos_;     // playlist/álbum que el reloj puso en el Sonos (para salir del modo)
+  String contextoActual_;    // contexto que reporta Spotify (para llevarlo al Sonos)
+  int pistaSonos_ = -1;      // pista actual en la cola del Sonos (para detectar cambios)
+  String tituloSonos_;
 
   // Solo tarea de interfaz
   EstadoReproduccion vista_;

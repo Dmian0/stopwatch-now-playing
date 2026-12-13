@@ -54,6 +54,8 @@ struct EstadoReproduccion {
   bool aleatorio = false;
   uint8_t repetir = 0;  // 0 no, 1 la lista, 2 la canción
   bool modoBloqueado = false;  // dispositivo restringido (Sonos): aleatorio/repetir solo desde la app de Spotify
+  bool enSonos = false;        // modo Sonos: la bocina reproduce su propia cola (etiqueta "SONOS")
+  bool destinoSonos = false;   // las playlists se pondrán en un Sonos
 };
 
 class Reproductor {
