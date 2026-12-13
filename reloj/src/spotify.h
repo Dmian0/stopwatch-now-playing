@@ -76,6 +76,7 @@ class ReproductorSpotify : public Reproductor {
   String aviso_;
   int volObjetivo_ = -1;       // volumen pendiente de enviar
   uint32_t volTocadoEn_ = 0;   // última vez que el usuario movió el volumen
+  uint32_t modoTocadoEn_ = 0;  // última vez que el usuario cambió aleatorio/repetir (no pisarlo al consultar)
   bool volumenDisponible_ = true;
   String sinVolumenId_;        // dispositivo que rechazó el volumen
 

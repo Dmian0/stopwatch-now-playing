@@ -37,7 +37,7 @@ const PasoTutorial TUTORIAL[] = {
     {"Toca la pantalla", "Pausa o reanuda\nla música", Evento::Toque, Evento::Toque, Evento::Toque, false},
     {"Mantén el dedo", "Guarda la canción\nen tus Me gusta", Evento::Mantener, Evento::Mantener, Evento::Mantener, false},
     {"Desliza a los lados", "← siguiente canción\n→ anterior", Evento::DeslizaIzq, Evento::DeslizaDer, Evento::DeslizaDer, false},
-    {"Desliza arriba o abajo", "Cambia de vista: canción,\ncola, bocinas\ny playlists", Evento::DeslizaArriba, Evento::DeslizaAbajo, Evento::DeslizaAbajo, false},
+    {"Desliza arriba o abajo", "Cambia de vista: canción,\ncola, playlists\ny bocinas", Evento::DeslizaArriba, Evento::DeslizaAbajo, Evento::DeslizaAbajo, false},
     {"Botón G1", "Clic: pausa o play\nDoble: me gusta ♥\nMantener: cambiar vista", Evento::G1Clic, Evento::G1Doble, Evento::G1Mantener, false},
     {"Botón G2", "Clic: siguiente\nDoble: anterior\nMantener: bloquear táctil", Evento::G2Clic, Evento::G2Doble, Evento::G2Mantener, false},
 };

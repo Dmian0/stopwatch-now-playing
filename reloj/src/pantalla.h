@@ -5,7 +5,7 @@
 #include "configuracion.h"
 #include "modelo.h"
 
-enum class Vista : uint8_t { Reproduciendo = 0, Cola = 1, Dispositivos = 2, Listas = 3 };
+enum class Vista : uint8_t { Reproduciendo = 0, Cola = 1, Listas = 2, Dispositivos = 3 };
 constexpr uint8_t NUM_VISTAS = 4;
 
 struct EstadoUI {
