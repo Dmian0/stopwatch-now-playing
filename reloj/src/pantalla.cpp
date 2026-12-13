@@ -11,6 +11,7 @@ constexpr int W = 468, C = 234;  // la pantalla reporta 468x468
 
 // Colores (RGB888; la librería los convierte)
 constexpr uint32_t NEGRO = 0x000000;
+constexpr uint32_t TINTA = 0x111111;  // texto sobre botones de color
 constexpr uint32_t BLANCO = 0xF2F2F2;
 constexpr uint32_t GRIS = 0xA9A9A9;
 constexpr uint32_t GRIS_OSCURO = 0x8A8A8A;
@@ -421,7 +422,7 @@ void Pantalla::avisoAbajo(const String& txt) {
   int h = 42, y = 372;
   lienzo_.fillSmoothRoundRect(C - w / 2, y - h / 2, w, h, h / 2, BLANCO);
   lienzo_.setTextDatum(textdatum_t::middle_center);
-  lienzo_.setTextColor(0x111111);
+  lienzo_.setTextColor(TINTA);  // uint32_t: un int lo toma como RGB565 (salía azul)
   lienzo_.drawString(recortar(txt, w - 30), C, y);
 }
 
@@ -675,7 +676,7 @@ void Pantalla::dibujarAjustes(const Ajustes& a) {
   }
   lienzo_.fillSmoothRoundRect(C - 70, 392 - 22, 140, 44, 22, ACENTO);
   lienzo_.setFont(&fLista.vlw);
-  lienzo_.setTextColor(0x111111);
+  lienzo_.setTextColor(TINTA);  // uint32_t: un int lo toma como RGB565 (salía azul)
   textoCentrado(TX("Listo", "Done"), 392, 120);
 }
 
