@@ -414,25 +414,29 @@ void Pantalla::dibujarConfig(const EstadoConfig& c, uint32_t ahora) {
   }
 }
 
-void Pantalla::superponerTutorial(int paso, int total, const char* titulo, const char* texto, const char* pista,
-                                  bool resaltarOrilla) {
-  lienzo_.fillRectAlpha(0, 0, W, W, 232, NEGRO);
+void Pantalla::dibujarTutorial(int paso, int total, const char* titulo, const char* texto, const char* pista,
+                               bool resaltarOrilla) {
+  lienzo_.fillScreen(NEGRO);
   if (resaltarOrilla) anillo(0.30f, AZUL);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(resaltarOrilla ? AZUL : NARANJA);
-  textoCentrado(String(paso) + " DE " + String(total), 150, 300);
+  textoCentrado(String(paso) + " DE " + String(total), 140, 300);
   lienzo_.setFont(&fTitulo.vlw);
   lienzo_.setTextColor(BLANCO);
-  textoCentrado(titulo, 200, 360);
+  textoCentrado(titulo, 186, 360);
   lienzo_.setFont(&fArtista.vlw);
   lienzo_.setTextColor(GRIS);
-  String t = texto;  // hasta dos renglones separados por '\n'
-  int salto = t.indexOf('\n');
-  textoCentrado(salto < 0 ? t : t.substring(0, salto), 248, 340);
-  if (salto >= 0) textoCentrado(t.substring(salto + 1), 282, 340);
+  String t = texto;  // hasta tres renglones separados por '\n'
+  int y = 234;
+  while (t.length() && y <= 302) {
+    int salto = t.indexOf('\n');
+    textoCentrado(salto < 0 ? t : t.substring(0, salto), y, 340);
+    t = salto < 0 ? String() : t.substring(salto + 1);
+    y += 34;
+  }
   lienzo_.setFont(&fChica.vlw);
   lienzo_.setTextColor(GRIS_OSCURO);
-  textoCentrado(pista, 336, 300);
+  textoCentrado(pista, 350, 300);
 }
 
 void Pantalla::superponerReconfig(float f) {

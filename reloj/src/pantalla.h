@@ -25,8 +25,10 @@ class Pantalla {
   // Cada cuadro: dibujar (o dibujarConfig), superposiciones opcionales y luego enviar()
   void dibujar(Reproductor& r, const EstadoUI& ui, uint32_t ahora);
   void dibujarConfig(const EstadoConfig& c, uint32_t ahora);
-  void superponerTutorial(int paso, int total, const char* titulo, const char* texto, const char* pista,
-                          bool resaltarOrilla);
+  // Pantalla del recorrido del demo, sola sobre fondo negro (sin el tablero detrás: oscurecerlo píxel por
+  // píxel triplicaba el tiempo de cada cuadro y el táctil dejaba de detectar deslizamientos)
+  void dibujarTutorial(int paso, int total, const char* titulo, const char* texto, const char* pista,
+                       bool resaltarOrilla);
   void superponerReconfig(float fraccion);
   void superponerAviso(const String& txt) { avisoAbajo(txt); }
   void enviar();

@@ -16,6 +16,7 @@ CHARSET = (
     + list(range(0xA0, 0x100))
     + list(range(0x100, 0x180))
     + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026]
+    + [0x2190, 0x2191, 0x2192, 0x2193, 0x2665]  # flechas y corazón (recorrido del demo, avisos)
 )
 
 # nombre C, archivo, variante, tamaño px, caracteres (None = CHARSET)

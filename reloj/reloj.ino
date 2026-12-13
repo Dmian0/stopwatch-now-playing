@@ -28,7 +28,7 @@ uint32_t listoDesde = 0;
 // Recorrido del demo: cada paso explica un gesto o botón y avanza cuando la persona lo hace
 struct PasoTutorial {
   const char* titulo;
-  const char* texto;  // hasta dos renglones con '\n'
+  const char* texto;  // hasta tres renglones separados con '\n'
   Evento esperado1, esperado2, esperado3;
   bool orilla;
 };
@@ -38,12 +38,15 @@ const PasoTutorial TUTORIAL[] = {
     {"Mantén el dedo", "Guarda la canción\nen tus Me gusta", Evento::Mantener, Evento::Mantener, Evento::Mantener, false},
     {"Desliza a los lados", "← siguiente canción\n→ anterior", Evento::DeslizaIzq, Evento::DeslizaDer, Evento::DeslizaDer, false},
     {"Desliza arriba o abajo", "Cambia de vista: canción,\ncola y dispositivos", Evento::DeslizaArriba, Evento::DeslizaAbajo, Evento::DeslizaAbajo, false},
-    {"Botón G1", "Clic: pausa · Doble: me gusta\nMantener: cambiar vista", Evento::G1Clic, Evento::G1Doble, Evento::G1Mantener, false},
-    {"Botón G2", "Clic: siguiente · Doble: anterior\nMantener: bloquear táctil", Evento::G2Clic, Evento::G2Doble, Evento::G2Mantener, false},
+    {"Botón G1", "Clic: pausa o play\nDoble: me gusta ♥\nMantener: cambiar vista", Evento::G1Clic, Evento::G1Doble, Evento::G1Mantener, false},
+    {"Botón G2", "Clic: siguiente\nDoble: anterior\nMantener: bloquear táctil", Evento::G2Clic, Evento::G2Doble, Evento::G2Mantener, false},
 };
 constexpr int PASOS_TUTORIAL = sizeof(TUTORIAL) / sizeof(TUTORIAL[0]);
 int pasoTutorial = PASOS_TUTORIAL;  // PASOS_TUTORIAL = terminado
 uint32_t tutorialPausaHasta = 0;    // tras cada paso, un momento para ver el efecto
+
+// Medición (diagnóstico): cuánto tardan los cuadros y las vueltas del programa
+uint32_t medCuadros = 0, medDibujoTotal = 0, medDibujoMax = 0, medVueltaMax = 0, medDesde = 0, medVueltaAnt = 0;
 
 uint32_t vibraHasta = 0;
 uint32_t ultimaListaDispositivos = 0;
@@ -207,6 +210,16 @@ void setup() {
 void loop() {
   M5.update();
   uint32_t ahora = millis();
+  if (medVueltaAnt) medVueltaMax = max(medVueltaMax, ahora - medVueltaAnt);
+  medVueltaAnt = ahora;
+  if (ahora - medDesde >= 2000) {
+    if (medCuadros)
+      Serial.printf("rendimiento: modo=%d recorrido=%d cuadros=%lu dibujo_prom=%lums dibujo_max=%lums vuelta_max=%lums\n",
+                    (int)modo, modo == Modo::Demo && pasoTutorial < PASOS_TUTORIAL, medCuadros,
+                    medDibujoTotal / medCuadros, medDibujoMax, medVueltaMax);
+    medCuadros = medDibujoTotal = medDibujoMax = medVueltaMax = 0;
+    medDesde = ahora;
+  }
 
   if (ajustes.atenderSerie()) {  // configuración por USB terminada
     delay(200);
@@ -257,16 +270,19 @@ void loop() {
   if (sucio || (animando && ahora - ultimoDibujo >= 33) || ahora - ultimoDibujo >= 250) {
     if (modo == Modo::Config) {
       pantalla.dibujarConfig(config.estado(), ahora);
+    } else if (modo == Modo::Demo && pasoTutorial < PASOS_TUTORIAL && ahora >= tutorialPausaHasta) {
+      const PasoTutorial& p = TUTORIAL[pasoTutorial];
+      pantalla.dibujarTutorial(pasoTutorial + 1, PASOS_TUTORIAL, p.titulo, p.texto, "Inténtalo para seguir", p.orilla);
+      if (ahora < ui.avisoHasta) pantalla.superponerAviso(ui.aviso);
     } else {
       pantalla.dibujar(rep, ui, ahora);
-      if (modo == Modo::Demo && pasoTutorial < PASOS_TUTORIAL && ahora >= tutorialPausaHasta) {
-        const PasoTutorial& p = TUTORIAL[pasoTutorial];
-        pantalla.superponerTutorial(pasoTutorial + 1, PASOS_TUTORIAL, p.titulo, p.texto, "Inténtalo para seguir",
-                                    p.orilla);
-      }
     }
     if (msCombo > 0) pantalla.superponerReconfig(msCombo / 3000.0f);
     pantalla.enviar();
+    uint32_t tDibujo = millis() - ahora;
+    medCuadros++;
+    medDibujoTotal += tDibujo;
+    medDibujoMax = max(medDibujoMax, tDibujo);
     ultimoDibujo = ahora;
     sucio = false;
   }
