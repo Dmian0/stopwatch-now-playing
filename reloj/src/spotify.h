@@ -31,6 +31,7 @@ class ReproductorSpotify : public Reproductor {
     Orden orden;
     int32_t valor;
     char texto[80];  // uri o id de dispositivo
+    uint32_t creado; // millis al crearla: las órdenes viejas caducan
   };
 
  private:
@@ -48,7 +49,6 @@ class ReproductorSpotify : public Reproductor {
   void consultarCola();
   void consultarMeGusta(const String& uri);
   void consultarDispositivos();
-  M5Canvas* bajarImagen(const String& url, int anchoOriginal, int lado, int radio);
   void enviarVolumenSiToca();
 
   // Compartido entre tareas (proteger con mtx_)
@@ -57,21 +57,26 @@ class ReproductorSpotify : public Reproductor {
   EstadoReproduccion comp_;
   uint32_t version_ = 0;
   uint32_t marcaPos_ = 0;  // millis en que se midió comp_.posMs
-  M5Canvas* portada_ = nullptr;
-  M5Canvas* mini_[3] = {nullptr, nullptr, nullptr};
   String aviso_;
-  int volObjetivo_ = -1;  // volumen pendiente de enviar
+  int volObjetivo_ = -1;       // volumen pendiente de enviar
+  uint32_t volTocadoEn_ = 0;   // última vez que el usuario movió el volumen
   bool volumenDisponible_ = true;
+  String sinVolumenId_;        // dispositivo que rechazó el volumen
 
   // Solo tarea de red
   String token_;
   uint32_t tokenVence_ = 0;
   uint32_t proximaConsulta_ = 0;
   uint32_t ultimoVolumen_ = 0;
-  uint32_t respetarVolumenHasta_ = 0;
   String uriAnterior_;
-  String imagenAnterior_;
-  M5Canvas* basura_[4] = {nullptr, nullptr, nullptr, nullptr};
+  String dispNombre_;           // dispositivo activo según Spotify
+  String dispId_;
+  bool dispRestringido_ = false; // Spotify no acepta órdenes para él (p. ej. Sonos)
+  int sonosIdx_ = -1;            // grupo Sonos que corresponde (control local)
+  bool volumenConocido_ = false; // ya leímos el volumen real del dispositivo actual
+  String ultimoError_;           // cuerpo de la última respuesta de error de Spotify
+  bool reintentando_ = false;
+  bool usarSonos() const { return dispRestringido_ && sonosIdx_ >= 0; }
 
   // Solo tarea de interfaz
   EstadoReproduccion vista_;

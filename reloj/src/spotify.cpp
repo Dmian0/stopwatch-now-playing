@@ -8,16 +8,21 @@
 
 #include "ajustes.h"
 #include "certificados.h"
+#include "imagenes.h"
+#include "sonos.h"
 
 namespace {
 const char* API = "https://api.spotify.com/v1";
 constexpr int LADO_PORTADA = 200;
 constexpr int LADO_MINI = 52;
+constexpr uint32_t MS_RESPETAR_VOLUMEN = 4000;
 
 // Solo se usan desde la tarea de red
 WiFiMulti wifiMulti;
 NetworkClientSecure clienteApi;    // api.spotify.com (conexión reutilizada)
-NetworkClientSecure clienteOtros;  // accounts.spotify.com e imágenes
+NetworkClientSecure clienteOtros;  // accounts.spotify.com
+HTTPClient httpApi;                // mismo objeto siempre: reutiliza la conexión con api.spotify.com
+Sonos sonos;
 
 class Candado {
  public:
@@ -59,28 +64,6 @@ String elegirImagen(JsonArrayConst imagenes, int deseado, int16_t& ancho) {
   return mejor;
 }
 
-// Oscurece las esquinas de una imagen para que quede redondeada y con borde suave
-void redondear(M5Canvas* c, int lado, int r) {
-  for (int esq = 0; esq < 4; esq++) {
-    int ox = (esq & 1) ? lado - r : 0, oy = (esq & 2) ? lado - r : 0;
-    float cx = (esq & 1) ? lado - r - 0.5f : r - 0.5f, cy = (esq & 2) ? lado - r - 0.5f : r - 0.5f;
-    for (int y = oy; y < oy + r; y++) {
-      for (int x = ox; x < ox + r; x++) {
-        float d = hypotf(x - cx, y - cy);
-        float cob = r + 0.5f - d;  // 1 dentro, 0 fuera
-        if (cob >= 1) continue;
-        if (cob <= 0) {
-          c->drawPixel(x, y, (uint16_t)0);
-          continue;
-        }
-        uint16_t p = c->readPixel(x, y);
-        uint8_t k = cob * 255;
-        uint16_t rr = ((p >> 11) & 0x1F) * k / 255, gg = ((p >> 5) & 0x3F) * k / 255, bb = (p & 0x1F) * k / 255;
-        c->drawPixel(x, y, (uint16_t)((rr << 11) | (gg << 5) | bb));
-      }
-    }
-  }
-}
 }  // namespace
 
 // ---------------------------------------------------------------- interfaz (tarea principal)
@@ -111,7 +94,7 @@ void ReproductorSpotify::actualizar(uint32_t ahora) {
 }
 
 void ReproductorSpotify::mandar(Orden o, int32_t valor, const String& texto) {
-  Comando c{o, valor, {0}};
+  Comando c{o, valor, {0}, millis()};
   strlcpy(c.texto, texto.c_str(), sizeof(c.texto));
   xQueueSend(cola_, &c, 0);
 }
@@ -165,8 +148,10 @@ void ReproductorSpotify::cambiarVolumen(int delta) {
     aviso_ = "Este dispositivo no permite volumen";
     return;
   }
+  if (volObjetivo_ < 0 && abs(delta) > 10) delta = delta > 0 ? 10 : -10;  // nunca saltos bruscos
   comp_.volumen = constrain(comp_.volumen + delta, 0, 100);
   volObjetivo_ = comp_.volumen;
+  volTocadoEn_ = millis();
   version_++;
 }
 
@@ -212,13 +197,11 @@ void ReproductorSpotify::elegirDispositivo(uint8_t i) {
 void ReproductorSpotify::pedirDispositivos() { mandar(Orden::Dispositivos); }
 
 M5Canvas* ReproductorSpotify::portada() {
-  Candado c(mtx_);
-  return portada_;
+  return vista_.hayPista ? imagenes.buscar(vista_.actual.imagenUrl, LADO_PORTADA) : nullptr;
 }
 
 M5Canvas* ReproductorSpotify::miniatura(uint8_t i) {
-  Candado c(mtx_);
-  return i < 3 ? mini_[i] : nullptr;
+  return i < vista_.nCola ? imagenes.buscar(vista_.cola[i].miniUrl, LADO_MINI) : nullptr;
 }
 
 // ---------------------------------------------------------------- red (tarea en núcleo 0)
@@ -235,7 +218,14 @@ bool ReproductorSpotify::asegurarWifi() {
     }
   }
   if (wifiMulti.run(15000) == WL_CONNECTED) {
-    Serial.printf("WiFi conectado a %s\n", WiFi.SSID().c_str());
+    // Sin ahorro de energía: el modo por defecto agrega 50-300 ms a cada paquete
+    // (https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/wifi-driver/wifi-performance-and-power-save.html)
+    WiFi.setSleep(false);
+    WiFi.setAutoReconnect(true);
+    // Conexiones viejas ya no sirven tras reconectar (lwIP cierra los sockets)
+    clienteApi.stop();
+    clienteOtros.stop();
+    Serial.printf("WiFi conectado, señal %d dBm\n", WiFi.RSSI());
     return true;
   }
   Candado c(mtx_);
@@ -246,7 +236,8 @@ bool ReproductorSpotify::asegurarWifi() {
 
 bool ReproductorSpotify::renovarToken() {
   HTTPClient http;
-  http.setTimeout(8000);
+  http.setConnectTimeout(5000);
+  http.setTimeout(6000);
   if (!http.begin(clienteOtros, "https://accounts.spotify.com/api/token")) return false;
   http.addHeader("Content-Type", "application/x-www-form-urlencoded");
   String cuerpo = "grant_type=refresh_token&refresh_token=" + ajustes.refreshToken + "&client_id=" + ajustes.clientId;
@@ -278,9 +269,10 @@ int ReproductorSpotify::api(const char* metodo, const String& ruta, const String
     if (!token_.length() || (int32_t)(millis() - tokenVence_) > 0) {
       if (!renovarToken()) return -1;
     }
-    HTTPClient http;
+    HTTPClient& http = httpApi;
     http.setReuse(true);
-    http.setTimeout(8000);
+    http.setConnectTimeout(5000);
+    http.setTimeout(6000);
     if (!http.begin(clienteApi, String(API) + ruta)) return -1;
     http.addHeader("Authorization", "Bearer " + token_);
     const char* claves[] = {"Retry-After"};
@@ -295,9 +287,15 @@ int ReproductorSpotify::api(const char* metodo, const String& ruta, const String
       http.addHeader("Content-Length", "0");
       codigo = http.sendRequest(metodo, (uint8_t*)nullptr, 0);
     }
-    if (resp) *resp = (codigo > 0) ? http.getString() : "";
+    // Una respuesta 204 ("listo, sin contenido") no trae cuerpo ni tamaño: si se intenta leer, HTTPClient espera
+    // hasta que se cierre la conexión (writeToStreamDataBlock no tiene límite de tiempo) y la red se queda atorada.
+    // Spotify responde 204 al cambiar de dispositivo y al cambiar el volumen, entre otras órdenes.
+    String cuerpoResp = (codigo > 0 && codigo != 204 && codigo != 304) ? http.getString() : "";
     String espera = http.header("Retry-After");
     http.end();
+    if (codigo >= 400 && codigo != 401) Serial.printf("%s %s -> HTTP %d: %s\n", metodo, ruta.c_str(), codigo, cuerpoResp.c_str());
+    ultimoError_ = codigo >= 400 ? cuerpoResp : String();
+    if (resp) *resp = cuerpoResp;
 
     if (codigo == 401 && intento == 0) {  // token vencido antes de tiempo
       token_ = "";
@@ -308,7 +306,12 @@ int ReproductorSpotify::api(const char* metodo, const String& ruta, const String
       proximaConsulta_ = millis() + max(5, s) * 1000;
       Serial.printf("Spotify pide esperar %d s\n", s);
     }
-    if (codigo < 0) Serial.printf("%s %s -> error %d\n", metodo, ruta.c_str(), codigo);
+    if (codigo < 0) {
+      // Conexión muerta: cerrarla para que la siguiente petición abra una nueva
+      clienteApi.stop();
+      Serial.printf("%s %s -> error %d (WiFi %d, señal %d dBm)\n", metodo, ruta.c_str(), codigo, (int)WiFi.status(),
+                    WiFi.RSSI());
+    }
     return codigo;
   }
   return -1;
@@ -316,6 +319,28 @@ int ReproductorSpotify::api(const char* metodo, const String& ruta, const String
 
 void ReproductorSpotify::ejecutar(const Comando& c) {
   int r = 0;
+  uint32_t t0 = millis();
+  if (usarSonos()) {  // la bocina no acepta órdenes de Spotify: mandarlas directo por la red local
+    const char* accion = nullptr;
+    switch (c.orden) {
+      case Orden::Play: accion = "Play"; break;
+      case Orden::Pausa: accion = "Pause"; break;
+      case Orden::Siguiente: accion = "Next"; break;
+      case Orden::Anterior: accion = "Previous"; break;
+      case Orden::SaltarN:
+        for (int i = 0; i < c.valor; i++) r = sonos.orden(sonosIdx_, "Next");
+        break;
+      default: break;
+    }
+    if (accion) r = sonos.orden(sonosIdx_, accion);
+    if (r == 1701 && c.orden == Orden::Anterior) r = sonos.reiniciarCancion(sonosIdx_);  // "anterior" no disponible
+    if (r) {
+      Serial.printf("Sonos orden %d -> HTTP %d (%lu ms)\n", (int)c.orden, r, millis() - t0);
+      if (r != 200) avisar("La bocina Sonos no respondió");
+      proximaConsulta_ = millis() + 400;
+      return;
+    }
+  }
   switch (c.orden) {
     case Orden::Play: r = api("PUT", "/me/player/play", "", nullptr); break;
     case Orden::Pausa: r = api("PUT", "/me/player/pause", "", nullptr); break;
@@ -328,15 +353,34 @@ void ReproductorSpotify::ejecutar(const Comando& c) {
     case Orden::QuitarMeGusta: r = api("DELETE", "/me/library?uris=" + codificarUri(c.texto), "", nullptr); break;
     case Orden::Transferir:
       r = api("PUT", "/me/player", String("{\"device_ids\":[\"") + c.texto + "\"],\"play\":true}", nullptr);
+      // No seguir creyendo que suena en el dispositivo anterior: confirmar con Spotify antes de la siguiente orden
+      dispNombre_ = "";
+      dispRestringido_ = false;
+      sonosIdx_ = -1;
+      if (r == 200 || r == 202 || r == 204) {
+        vTaskDelay(pdMS_TO_TICKS(800));  // Spotify tarda un instante en reflejar el cambio
+        consultarEstado();
+      }
       break;
     case Orden::Dispositivos: consultarDispositivos(); return;
   }
-  Serial.printf("orden %d -> HTTP %d\n", (int)c.orden, r);
+  Serial.printf("orden %d -> HTTP %d (%lu ms)\n", (int)c.orden, r, millis() - t0);
+  if (r == 403 && !reintentando_ && ultimoError_.indexOf("Restricted device") >= 0) {
+    // La música se movió a un dispositivo restringido (p. ej. Sonos): averiguar cuál y reenviar directo
+    consultarEstado();
+    if (usarSonos()) {
+      reintentando_ = true;
+      ejecutar(c);
+      reintentando_ = false;
+      return;
+    }
+  }
   if (r == 404) avisar("Abre Spotify en algún dispositivo");
+  else if (r == 403 && dispRestringido_) avisar("Spotify bloquea esta bocina");
   else if (r == 403) avisar("Spotify no permitió esa acción");
   else if (r < 0) avisar("Sin conexión con Spotify");
   // Dar tiempo a Spotify de aplicar el cambio antes de volver a preguntar
-  proximaConsulta_ = millis() + 700;
+  proximaConsulta_ = millis() + 400;
 }
 
 void ReproductorSpotify::enviarVolumenSiToca() {
@@ -351,12 +395,19 @@ void ReproductorSpotify::enviarVolumenSiToca() {
     volObjetivo_ = -1;
   }
   ultimoVolumen_ = millis();
-  respetarVolumenHasta_ = millis() + 2500;
+  uint32_t t0 = millis();
+  if (usarSonos()) {
+    int r = sonos.fijarVolumen(sonosIdx_, objetivo);
+    Serial.printf("Sonos volumen %d -> HTTP %d (%lu ms)\n", objetivo, r, millis() - t0);
+    if (r != 200) avisar("La bocina Sonos no respondió");
+    return;
+  }
   int r = api("PUT", "/me/player/volume?volume_percent=" + String(objetivo), "", nullptr);
-  Serial.printf("volumen %d -> HTTP %d\n", objetivo, r);
+  Serial.printf("volumen %d -> HTTP %d (%lu ms)\n", objetivo, r, millis() - t0);
   if (r == 403 || r == 404) {
     Candado c(mtx_);
     volumenDisponible_ = false;
+    sinVolumenId_ = dispId_.length() ? dispId_ : dispNombre_;  // los restringidos no traen id
     aviso_ = "Este dispositivo no permite volumen";
   }
 }
@@ -381,6 +432,7 @@ void ReproductorSpotify::consultarEstado() {
   filtro["device"]["name"] = true;
   filtro["device"]["volume_percent"] = true;
   filtro["device"]["supports_volume"] = true;
+  filtro["device"]["is_restricted"] = true;
   filtro["item"]["name"] = true;
   filtro["item"]["uri"] = true;
   filtro["item"]["duration_ms"] = true;
@@ -395,15 +447,51 @@ void ReproductorSpotify::consultarEstado() {
 
   JsonObjectConst item = doc["item"];
   String uri = item["uri"] | "";
+
+  // ¿Dispositivo restringido por Spotify? Buscar la bocina Sonos para controlarla directo
+  String nombreDisp = doc["device"]["name"] | "";
+  bool restringido = doc["device"]["is_restricted"] | false;
+  if (nombreDisp != dispNombre_ || restringido != dispRestringido_) {
+    Serial.printf("Dispositivo activo: %s (restringido=%d)\n", nombreDisp.c_str(), restringido);
+    dispNombre_ = nombreDisp;
+    dispRestringido_ = restringido;
+    dispId_ = doc["device"]["id"] | "";
+    sonosIdx_ = -1;
+    volumenConocido_ = false;
+    Candado c(mtx_);
+    volObjetivo_ = -1;  // nunca mandar a un dispositivo el volumen pensado para otro
+    volTocadoEn_ = 0;
+  }
+  if (dispRestringido_ && sonosIdx_ < 0) {
+    if (sonos.n == 0 || sonos.buscar(dispNombre_) < 0) {
+      if (sonos.ultimoDescubrimiento() == 0 || millis() - sonos.ultimoDescubrimiento() > 60000) sonos.descubrir();
+    }
+    sonosIdx_ = sonos.buscar(dispNombre_);
+    if (sonosIdx_ >= 0) Serial.printf("Control directo por Sonos: grupo de %s\n", sonos.grupos[sonosIdx_].nombres[0].c_str());
+  }
+  int volSonos = -1;
+  if (usarSonos()) volSonos = sonos.leerVolumen(sonosIdx_);
   bool cambio;
   {
     Candado c(mtx_);
     comp_.reproduciendo = doc["is_playing"] | false;
     comp_.posMs = doc["progress_ms"] | 0;
     marcaPos_ = millis();
-    if (millis() > respetarVolumenHasta_ && volObjetivo_ < 0 && !doc["device"]["volume_percent"].isNull())
-      comp_.volumen = doc["device"]["volume_percent"];
-    volumenDisponible_ = doc["device"]["supports_volume"] | true;
+    // No pisar el volumen mientras el usuario lo mueve o Spotify aún no aplica el cambio
+    bool respetar = volumenConocido_ && (volObjetivo_ >= 0 || millis() - volTocadoEn_ < MS_RESPETAR_VOLUMEN);
+    int volReal = -1;
+    if (usarSonos()) volReal = volSonos;
+    else if (!dispRestringido_ && !doc["device"]["volume_percent"].isNull()) volReal = doc["device"]["volume_percent"];
+    if (volReal >= 0 && !respetar) {
+      comp_.volumen = volReal;
+      volumenConocido_ = true;
+    }
+    String idDisp = doc["device"]["id"] | "";
+    bool aceptaVolumen = dispRestringido_ ? usarSonos() : (doc["device"]["supports_volume"] | false);
+    // Solo se permite mover el volumen si el dispositivo lo acepta y ya sabemos su valor real
+    String claveDisp = idDisp.length() ? idDisp : nombreDisp;
+    bool rechazo = sinVolumenId_.length() && claveDisp == sinVolumenId_;
+    volumenDisponible_ = aceptaVolumen && volumenConocido_ && !rechazo;
     if (item.isNull()) {
       comp_.hayPista = false;
       comp_.mensaje = "Sonando algo sin datos (¿anuncio?)";
@@ -425,7 +513,7 @@ void ReproductorSpotify::consultarEstado() {
     consultarMeGusta(uri);
     consultarCola();
   }
-  // Portada nueva (si cambió la imagen)
+  // Portada: la descarga la hace la caché en su propia tarea
   String url;
   int ancho;
   {
@@ -433,15 +521,7 @@ void ReproductorSpotify::consultarEstado() {
     url = comp_.actual.imagenUrl;
     ancho = comp_.actual.imagenAncho;
   }
-  if (url.length() && url != imagenAnterior_) {
-    imagenAnterior_ = url;
-    M5Canvas* img = bajarImagen(url, ancho, LADO_PORTADA, 18);
-    Candado c(mtx_);
-    if (basura_[0]) delete basura_[0];
-    basura_[0] = portada_;  // se borra en el siguiente cambio: la interfaz ya no la estará usando
-    portada_ = img;
-    version_++;
-  }
+  imagenes.pedir(url, ancho, LADO_PORTADA, 18);
 }
 
 void ReproductorSpotify::consultarMeGusta(const String& uri) {
@@ -475,19 +555,14 @@ void ReproductorSpotify::consultarCola() {
     nuevas[n].uri = it["uri"] | "";
     nuevas[n].duracionMs = it["duration_ms"] | 0;
     nuevas[n].artista = unirArtistas(it["artists"]);
-    nuevas[n].imagenUrl = elegirImagen(it["album"]["images"], 64, nuevas[n].imagenAncho);
+    nuevas[n].imagenUrl = elegirImagen(it["album"]["images"], 300, nuevas[n].imagenAncho);
+    nuevas[n].miniUrl = elegirImagen(it["album"]["images"], 64, nuevas[n].miniAncho);
     n++;
   }
-  M5Canvas* minis[3] = {nullptr, nullptr, nullptr};
-  for (int i = 0; i < n; i++)
-    if (nuevas[i].imagenUrl.length()) minis[i] = bajarImagen(nuevas[i].imagenUrl, nuevas[i].imagenAncho, LADO_MINI, 8);
+  // Precargar la portada grande de la siguiente canción: "siguiente" la muestra al instante
+  if (n > 0) imagenes.pedir(nuevas[0].imagenUrl, nuevas[0].imagenAncho, LADO_PORTADA, 18);
+  for (int i = 0; i < n; i++) imagenes.pedir(nuevas[i].miniUrl, nuevas[i].miniAncho, LADO_MINI, 8);
   Candado c(mtx_);
-  // basura_: 0 = portada anterior, 1..3 = miniaturas anteriores (se borran en el siguiente cambio)
-  for (int i = 0; i < 3; i++) {
-    if (basura_[1 + i]) delete basura_[1 + i];
-    basura_[1 + i] = mini_[i];
-    mini_[i] = minis[i];
-  }
   for (int i = 0; i < n; i++) comp_.cola[i] = nuevas[i];
   comp_.nCola = n;
   version_++;
@@ -501,64 +576,30 @@ void ReproductorSpotify::consultarDispositivos() {
   Candado c(mtx_);
   comp_.nDispositivos = 0;
   for (JsonObjectConst d : doc["devices"].as<JsonArrayConst>()) {
-    if (comp_.nDispositivos >= 6) break;
+    if (comp_.nDispositivos >= 10) break;
     Dispositivo& x = comp_.dispositivos[comp_.nDispositivos++];
     x.id = d["id"] | "";
     x.nombre = d["name"] | "";
     x.activo = d["is_active"] | false;
+    Serial.printf("disp: %s | tipo=%s activo=%d restringido=%d volumen=%d\n", x.nombre.c_str(), d["type"] | "?",
+                  x.activo, (bool)(d["is_restricted"] | false), (bool)(d["supports_volume"] | false));
   }
   version_++;
-}
-
-M5Canvas* ReproductorSpotify::bajarImagen(const String& url, int anchoOriginal, int lado, int radio) {
-  HTTPClient http;
-  http.setTimeout(8000);
-  if (!http.begin(clienteOtros, url)) return nullptr;
-  int codigo = http.GET();
-  int largo = http.getSize();
-  if (codigo != 200 || largo <= 0 || largo > 400000) {
-    Serial.printf("imagen: HTTP %d, %d bytes\n", codigo, largo);
-    http.end();
-    return nullptr;
-  }
-  uint8_t* buf = (uint8_t*)heap_caps_malloc(largo, MALLOC_CAP_SPIRAM);
-  if (!buf) {
-    http.end();
-    return nullptr;
-  }
-  NetworkClient* s = http.getStreamPtr();
-  int leidos = 0;
-  uint32_t limite = millis() + 8000;
-  while (leidos < largo && millis() < limite) {
-    int disp = s->available();
-    if (disp > 0) leidos += s->readBytes(buf + leidos, min(disp, largo - leidos));
-    else delay(5);
-  }
-  http.end();
-
-  M5Canvas* c = nullptr;
-  if (leidos == largo) {
-    c = new M5Canvas();
-    c->setPsram(true);
-    c->setColorDepth(16);
-    if (c->createSprite(lado, lado)) {
-      c->fillScreen(TFT_BLACK);
-      // Las portadas de Spotify son cuadradas: se escalan al lado pedido
-      float escala = anchoOriginal > 0 ? (float)lado / anchoOriginal : 1.0f;
-      c->drawJpg(buf, largo, 0, 0, lado, lado, 0, 0, escala, escala);
-      redondear(c, lado, radio);
-    } else {
-      delete c;
-      c = nullptr;
-    }
-  }
-  heap_caps_free(buf);
-  return c;
 }
 
 void ReproductorSpotify::bucleRed() {
   clienteApi.setCACertBundle(CERTIFICADOS, CERTIFICADOS_LEN);
   clienteOtros.setCACertBundle(CERTIFICADOS, CERTIFICADOS_LEN);
+  // Límites de tiempo: por defecto el saludo TLS espera hasta 120 s y cada lectura/escritura 30 s
+  // (NetworkClientSecure.cpp / ssl_client.cpp). Con el WiFi caído eso dejaba la red atorada minutos.
+  for (NetworkClientSecure* cl : {&clienteApi, &clienteOtros}) {
+    cl->setHandshakeTimeout(6);  // segundos
+    cl->setTimeout(6000);        // ms, lectura y escritura del socket
+  }
+  // C: registrar cada desconexión del WiFi con su motivo
+  WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t info) {
+    Serial.printf("WiFi desconectado (motivo %u) a los %lu s\n", info.wifi_sta_disconnected.reason, millis() / 1000);
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.mode(WIFI_STA);
   for (uint8_t i = 0; i < ajustes.nRedes; i++)
     wifiMulti.addAP(ajustes.redes[i].nombre.c_str(), ajustes.redes[i].clave.c_str());
@@ -569,7 +610,23 @@ void ReproductorSpotify::bucleRed() {
       continue;
     }
     Comando c;
-    while (xQueueReceive(cola_, &c, 0) == pdTRUE) ejecutar(c);
+    // D: juntar las órdenes pendientes; de varios play/pausa seguidos solo cuenta el último
+    Comando pendientes[16];
+    int np = 0;
+    while (np < 16 && xQueueReceive(cola_, &pendientes[np], 0) == pdTRUE) np++;
+    for (int i = 0; i < np; i++) {
+      bool esPlayPausa = pendientes[i].orden == Orden::Play || pendientes[i].orden == Orden::Pausa;
+      bool hayOtroDespues = false;
+      for (int k = i + 1; k < np && esPlayPausa; k++)
+        hayOtroDespues |= pendientes[k].orden == Orden::Play || pendientes[k].orden == Orden::Pausa;
+      if (esPlayPausa && hayOtroDespues) continue;
+      if (millis() - pendientes[i].creado > 5000) {  // una orden vieja nunca debe mover la música
+        Serial.printf("orden %d descartada: %lu ms de antigüedad\n", (int)pendientes[i].orden, millis() - pendientes[i].creado);
+        avisar("No se pudo enviar");
+        continue;
+      }
+      ejecutar(pendientes[i]);
+    }
     enviarVolumenSiToca();
     if ((int32_t)(millis() - proximaConsulta_) >= 0) {
       bool sonando;

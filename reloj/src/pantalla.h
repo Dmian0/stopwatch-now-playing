@@ -13,14 +13,17 @@ struct EstadoUI {
   uint32_t volumenHasta = 0;  // millis hasta los que se muestra el volumen
   String aviso;
   uint32_t avisoHasta = 0;
+  uint8_t desplazamiento = 0;  // primera fila visible en "Sonando en"
 };
+
+constexpr uint8_t FILAS_DISPOSITIVOS = 5;  // filas visibles a la vez
 
 class Pantalla {
  public:
   bool iniciar();
   void dibujar(Reproductor& r, const EstadoUI& ui, uint32_t ahora);
   // Fila tocada en las vistas de lista (-1 si ninguna)
-  int filaEn(Vista v, int16_t y, uint8_t nFilas) const;
+  int filaEn(Vista v, int16_t y, uint8_t nFilas, uint8_t desplazamiento = 0) const;
 
  private:
   void anillo(float fraccion, uint32_t color);
@@ -28,7 +31,7 @@ class Pantalla {
   void vistaReproduciendo(const EstadoReproduccion& e, M5Canvas* img);
   void vistaMensaje(const String& msg);
   void vistaCola(const EstadoReproduccion& e, Reproductor& r);
-  void vistaDispositivos(const EstadoReproduccion& e);
+  void vistaDispositivos(const EstadoReproduccion& e, uint8_t desplazamiento);
   void capaVolumen(const EstadoReproduccion& e);
   void avisoAbajo(const String& txt);
   void candado();

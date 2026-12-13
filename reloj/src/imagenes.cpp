@@ -1,0 +1,167 @@
+#include "imagenes.h"
+
+#include <HTTPClient.h>
+#include <NetworkClientSecure.h>
+
+#include "certificados.h"
+
+CacheImagenes imagenes;
+
+namespace {
+NetworkClientSecure clienteImagenes;  // solo desde la tarea de imágenes
+HTTPClient httpImagenes;              // mismo objeto siempre: reutiliza la conexión
+
+class Candado {
+ public:
+  explicit Candado(SemaphoreHandle_t m) : m_(m) { xSemaphoreTake(m_, portMAX_DELAY); }
+  ~Candado() { xSemaphoreGive(m_); }
+
+ private:
+  SemaphoreHandle_t m_;
+};
+
+// Oscurece las esquinas para que la imagen quede redondeada y con borde suave
+void redondear(M5Canvas* c, int lado, int r) {
+  for (int esq = 0; esq < 4; esq++) {
+    int ox = (esq & 1) ? lado - r : 0, oy = (esq & 2) ? lado - r : 0;
+    float cx = (esq & 1) ? lado - r - 0.5f : r - 0.5f, cy = (esq & 2) ? lado - r - 0.5f : r - 0.5f;
+    for (int y = oy; y < oy + r; y++) {
+      for (int x = ox; x < ox + r; x++) {
+        float cob = r + 0.5f - hypotf(x - cx, y - cy);
+        if (cob >= 1) continue;
+        if (cob <= 0) {
+          c->drawPixel(x, y, (uint16_t)0);
+          continue;
+        }
+        uint16_t p = c->readPixel(x, y);
+        uint8_t k = cob * 255;
+        uint16_t rr = ((p >> 11) & 0x1F) * k / 255, gg = ((p >> 5) & 0x3F) * k / 255, bb = (p & 0x1F) * k / 255;
+        c->drawPixel(x, y, (uint16_t)((rr << 11) | (gg << 5) | bb));
+      }
+    }
+  }
+}
+}  // namespace
+
+void CacheImagenes::iniciar() {
+  mtx_ = xSemaphoreCreateMutex();
+  cola_ = xQueueCreate(12, sizeof(Pedido));
+  xTaskCreatePinnedToCore(tarea, "imagenes", 12288, this, 1, nullptr, 0);
+}
+
+bool CacheImagenes::enCache(const String& url, int lado) {
+  Candado c(mtx_);
+  for (auto& e : cache_)
+    if (e.img && e.lado == lado && e.url == url) return true;
+  return false;
+}
+
+void CacheImagenes::pedir(const String& url, int anchoOriginal, int lado, int radio) {
+  if (!url.length() || url.length() >= sizeof(Pedido::url) || enCache(url, lado)) return;
+  Pedido p;
+  strlcpy(p.url, url.c_str(), sizeof(p.url));
+  p.ancho = anchoOriginal;
+  p.lado = lado;
+  p.radio = radio;
+  xQueueSend(cola_, &p, 0);
+}
+
+M5Canvas* CacheImagenes::buscar(const String& url, int lado) {
+  if (!url.length()) return nullptr;
+  Candado c(mtx_);
+  for (auto& e : cache_) {
+    if (e.img && e.lado == lado && e.url == url) {
+      e.usado = millis();
+      return e.img;
+    }
+  }
+  return nullptr;
+}
+
+void CacheImagenes::tarea(void* yo) { static_cast<CacheImagenes*>(yo)->bucle(); }
+
+void CacheImagenes::bucle() {
+  clienteImagenes.setCACertBundle(CERTIFICADOS, CERTIFICADOS_LEN);
+  clienteImagenes.setHandshakeTimeout(6);  // por defecto 120 s
+  clienteImagenes.setTimeout(6000);
+  Pedido p;
+  for (;;) {
+    if (xQueueReceive(cola_, &p, portMAX_DELAY) != pdTRUE) continue;
+    if (enCache(p.url, p.lado)) continue;  // repetido en la cola
+    uint32_t t0 = millis();
+    M5Canvas* img = bajar(p.url, p.ancho, p.lado, p.radio);
+    if (!img) continue;
+    Serial.printf("imagen %dpx lista en %lu ms\n", p.lado, millis() - t0);
+    Candado c(mtx_);
+    // Reemplazar la entrada menos usada que no se haya dibujado en los últimos 3 s
+    int elegido = -1;
+    uint32_t masViejo = UINT32_MAX;
+    for (int i = 0; i < N; i++) {
+      if (!cache_[i].img) {
+        elegido = i;
+        break;
+      }
+      if (millis() - cache_[i].usado > 3000 && cache_[i].usado < masViejo) {
+        masViejo = cache_[i].usado;
+        elegido = i;
+      }
+    }
+    if (elegido < 0) {  // todas en uso: descartar la nueva
+      delete img;
+      continue;
+    }
+    delete cache_[elegido].img;
+    cache_[elegido].img = img;
+    cache_[elegido].url = p.url;
+    cache_[elegido].lado = p.lado;
+    cache_[elegido].usado = millis() - 2500;  // nueva, pero desplazable si no se usa
+  }
+}
+
+M5Canvas* CacheImagenes::bajar(const char* url, int anchoOriginal, int lado, int radio) {
+  HTTPClient& http = httpImagenes;
+  http.setReuse(true);  // las imágenes vienen del mismo servidor: reutilizar la conexión
+  http.setConnectTimeout(5000);
+  http.setTimeout(6000);
+  if (!http.begin(clienteImagenes, url)) return nullptr;
+  int codigo = http.GET();
+  if (codigo < 0) clienteImagenes.stop();  // conexión muerta: abrir una nueva la próxima vez
+  int largo = http.getSize();
+  if (codigo != 200 || largo <= 0 || largo > 400000) {
+    Serial.printf("imagen: HTTP %d, %d bytes\n", codigo, largo);
+    http.end();
+    return nullptr;
+  }
+  uint8_t* buf = (uint8_t*)heap_caps_malloc(largo, MALLOC_CAP_SPIRAM);
+  if (!buf) {
+    http.end();
+    return nullptr;
+  }
+  NetworkClient* s = http.getStreamPtr();
+  int leidos = 0;
+  uint32_t limite = millis() + 8000;
+  while (leidos < largo && millis() < limite) {
+    int disp = s->available();
+    if (disp > 0) leidos += s->readBytes(buf + leidos, min(disp, largo - leidos));
+    else delay(5);
+  }
+  http.end();
+
+  M5Canvas* c = nullptr;
+  if (leidos == largo) {
+    c = new M5Canvas();
+    c->setPsram(true);
+    c->setColorDepth(16);
+    if (c->createSprite(lado, lado)) {
+      c->fillScreen(TFT_BLACK);
+      float escala = anchoOriginal > 0 ? (float)lado / anchoOriginal : 1.0f;
+      c->drawJpg(buf, largo, 0, 0, lado, lado, 0, 0, escala, escala);
+      redondear(c, lado, radio);
+    } else {
+      delete c;
+      c = nullptr;
+    }
+  }
+  heap_caps_free(buf);
+  return c;
+}

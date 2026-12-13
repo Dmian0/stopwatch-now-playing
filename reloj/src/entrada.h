@@ -56,6 +56,9 @@ class Entrada {
   int16_t x0_ = 0, y0_ = 0, xu_ = 0, yu_ = 0;
   uint32_t t0_ = 0;
   float largo_ = 0, angulo_ = 0, acumulado_ = 0;
+  float angTotal_ = 0;        // giro alrededor del centro desde que tocó (para aplicarlo al decidir)
+  float tang_ = 0, rad_ = 0;  // movimiento a lo largo del círculo vs hacia/desde el centro
+  bool orilla_ = false;       // el dedo empezó en el anillo exterior: es la rueda de volumen
   static constexpr int MAXP = 64;
   int16_t px_[MAXP], py_[MAXP];
   uint8_t np_ = 0;

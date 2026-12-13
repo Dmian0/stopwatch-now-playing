@@ -5,6 +5,7 @@
 #include "src/ajustes.h"
 #include "src/config.h"
 #include "src/entrada.h"
+#include "src/imagenes.h"
 #include "src/modelo.h"
 #include "src/pantalla.h"
 #include "src/spotify.h"
@@ -18,6 +19,8 @@ Reproductor* repPtr = &demo;
 EstadoUI ui;
 
 uint32_t vibraHasta = 0;
+uint32_t ultimaListaDispositivos = 0;
+int pasosLista = 0;  // giro acumulado para desplazar la lista de dispositivos
 uint32_t ultimoDibujo = 0;
 bool sucio = true;
 
@@ -35,7 +38,11 @@ void avisar(const String& t, uint32_t ms = 1100) {
 void cambiarVista(int d) {
   int v = (static_cast<int>(ui.vista) + d + NUM_VISTAS) % NUM_VISTAS;
   ui.vista = static_cast<Vista>(v);
-  if (ui.vista == Vista::Dispositivos) rep.pedirDispositivos();
+  if (ui.vista == Vista::Dispositivos) {
+    ui.desplazamiento = 0;
+    rep.pedirDispositivos();
+    ultimaListaDispositivos = millis();
+  }
   vibrar(20);
 }
 
@@ -65,6 +72,14 @@ void manejar(const EventoEntrada& ev) {
 
   switch (ev.tipo) {
     case Evento::Giro:
+      if (ui.vista == Vista::Dispositivos && rep.estado().nDispositivos > FILAS_DISPOSITIVOS) {
+        // En "Sonando en" con muchos dispositivos, girar desplaza la lista (3 pasos = 1 fila)
+        pasosLista += ev.pasos;
+        int maxDesp = rep.estado().nDispositivos - FILAS_DISPOSITIVOS;
+        while (pasosLista >= 3) { pasosLista -= 3; if (ui.desplazamiento < maxDesp) ui.desplazamiento++; }
+        while (pasosLista <= -3) { pasosLista += 3; if (ui.desplazamiento > 0) ui.desplazamiento--; }
+        break;
+      }
       rep.cambiarVolumen(ev.pasos);
       ui.volumenHasta = ahora + 1200;
       break;
@@ -80,7 +95,7 @@ void manejar(const EventoEntrada& ev) {
           vibrar();
         }
       } else {
-        int f = pantalla.filaEn(ui.vista, ev.y, rep.estado().nDispositivos);
+        int f = pantalla.filaEn(ui.vista, ev.y, rep.estado().nDispositivos, ui.desplazamiento);
         if (f >= 0) {
           rep.elegirDispositivo(f);
           avisar("Pasando a " + rep.estado().dispositivos[f].nombre);
@@ -113,6 +128,9 @@ void setup() {
   // Sin esta espera M5GFX avisa "power_on stopped after board confirmation" y la pantalla queda negra.
   Serial.setRxBufferSize(4096);  // el token de Spotify llega en una línea de ~300 caracteres
   Serial.begin(115200);
+  // Si el USB está conectado pero nadie lee el puerto, cada mensaje esperaba hasta ~2 s (HWCDC.cpp:
+  // 100 ms x 20 reintentos) y trababa el reloj. Con 0 los mensajes se descartan sin esperar.
+  Serial.setTxTimeoutMs(0);
   delay(1500);
   auto cfg = M5.config();
   M5.begin(cfg);
@@ -120,6 +138,7 @@ void setup() {
   if (!pantalla.iniciar()) Serial.println("ERROR: no hay memoria para el lienzo");
   ajustes.cargar();
   if (ajustes.configurado()) {
+    imagenes.iniciar();
     repPtr = &spotify;
     Serial.printf("Modo Spotify (%u redes guardadas)\n", ajustes.nRedes);
   } else {
@@ -144,6 +163,10 @@ void loop() {
   for (uint8_t i = 0; i < cola.n; i++) manejar(cola.items[i]);
 
   rep.actualizar(ahora);
+  if (ui.vista == Vista::Dispositivos && ahora - ultimaListaDispositivos > 8000) {  // mantener la lista al día
+    rep.pedirDispositivos();
+    ultimaListaDispositivos = ahora;
+  }
   String aviso = rep.tomarAviso();
   if (aviso.length()) avisar(aviso, 1800);
 

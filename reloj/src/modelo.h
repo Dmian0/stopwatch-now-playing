@@ -13,6 +13,8 @@ struct Pista {
   String uri;        // spotify:track:...
   String imagenUrl;  // portada (Spotify)
   int16_t imagenAncho = 0;  // ancho original en px
+  String miniUrl;            // miniatura (cola)
+  int16_t miniAncho = 0;
   // Portada dibujada (demo o sin imagen todavía)
   uint32_t c1 = 0x2A2A2A, c2 = 0x444444, c3 = 0x666666;
   int16_t cx = 95;
@@ -29,7 +31,7 @@ struct EstadoReproduccion {
   bool hayPista = false;
   Pista cola[3];
   uint8_t nCola = 0;
-  Dispositivo dispositivos[6];
+  Dispositivo dispositivos[10];
   uint8_t nDispositivos = 0;
   bool reproduciendo = false;
   uint32_t posMs = 0;  // posición en la canción

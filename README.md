@@ -2,7 +2,7 @@
 
 Convierte el **M5Stack StopWatch** (ESP32-S3, pantalla AMOLED redonda táctil) en un mini tablero de música: portada, canción, artista y progreso, controlado con gestos, una rueda de volumen y los dos botones del reloj. Funciona con Spotify.
 
-> **Estado (en desarrollo):** funciona con Spotify (canción, portada, cola, me gusta, play/pausa, siguiente/anterior, cambiar dispositivo). Pendiente: control de bocinas Sonos (Spotify las bloquea para la API) y configuración desde el celular. Sin configurar, el reloj arranca en modo demo.
+> **Estado (en desarrollo):** funciona con Spotify (canción, portada, cola, me gusta, play/pausa, siguiente/anterior, volumen, cambiar dispositivo) y controla bocinas **Sonos directo por la red local**. Pendiente: configuración desde el celular. Sin configurar, el reloj arranca en modo demo.
 
 Proyecto independiente: no está afiliado ni respaldado por Spotify ni por M5Stack.
 
@@ -16,7 +16,7 @@ Tres vistas, que se cambian deslizando ↑ / ↓ (los puntos de la izquierda mar
 
 | En la pantalla | Acción |
 |---|---|
-| Girar el dedo en cualquier parte | Volumen (horario sube, antihorario baja) |
+| Girar el dedo empezando en la orilla | Volumen (horario sube, antihorario baja), como el bisel táctil de Wear OS |
 | Toque | Pausa / play |
 | Mantener | Me gusta ♥ |
 | Deslizar ← / → | Siguiente / anterior |
@@ -130,7 +130,9 @@ pruebas/
 - La red corre en una tarea aparte (núcleo 0): las acciones se ven al instante en pantalla y se envían en segundo plano.
 - Cada quien usa su propia app de Spotify. Las apps nuevas están en el **tier Personal** (antes "modo desarrollo"; uso personal, no comercial): como máximo 5 usuarios, y el dueño necesita Premium.
 - Endpoints: `/me/player` (estado, play, pausa, siguiente, anterior, volumen, transferir), `/me/player/queue`, `/me/player/devices`, `/me/library` (me gusta). Verificado con la [guía de migración de febrero de 2026](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) y el [changelog de diciembre de 2026](https://developer.spotify.com/documentation/web-api/references/changes/december-2026).
-- **Limitaciones conocidas:** el iPhone no acepta cambios de volumen por la API. Con bocinas Sonos, Spotify rechaza las órdenes (HTTP 403); en investigación.
+- **Sonos:** Spotify marca las bocinas Sonos como *Restricted device* y rechaza sus órdenes (HTTP 403). El reloj las detecta por SSDP, lee la topología de grupos y manda play/pausa/siguiente/anterior y volumen de grupo **directo a la coordinadora** por UPnP (puerto 1400), en ~50-100 ms. Requisito: misma red WiFi.
+- **Limitaciones:** el iPhone no acepta cambios de volumen por la API. Los Sonos no aparecen en "Sonando en" (Spotify no lista dispositivos restringidos).
+- **Lección aprendida:** Spotify responde `204 No Content` al transferir y al cambiar el volumen. Leer el cuerpo de una respuesta 204 con `HTTPClient::getString()` bloquea hasta que se cierra la conexión (el bucle de lectura no tiene límite de tiempo), y eso atoraba la red del reloj por minutos. No leer el cuerpo en respuestas 204.
 
 ## Licencia
 

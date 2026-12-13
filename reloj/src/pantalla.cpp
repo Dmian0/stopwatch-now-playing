@@ -200,10 +200,17 @@ void Pantalla::vistaReproduciendo(const EstadoReproduccion& e, M5Canvas* img) {
   }
 }
 
-int Pantalla::filaEn(Vista v, int16_t y, uint8_t n) const {
-  const int y0 = 150, alto = (v == Vista::Cola) ? 76 : 64;
+int Pantalla::filaEn(Vista v, int16_t y, uint8_t n, uint8_t desp) const {
+  if (v == Vista::Cola) {
+    if (y < 150) return -1;
+    int i = (y - 150) / 76;
+    return i < n ? i : -1;
+  }
+  const int y0 = 128, alto = 52;  // Sonando en
   if (y < y0) return -1;
   int i = (y - y0) / alto;
+  if (i >= FILAS_DISPOSITIVOS) return -1;
+  i += desp;
   return i < n ? i : -1;
 }
 
@@ -233,32 +240,33 @@ void Pantalla::vistaCola(const EstadoReproduccion& e, Reproductor& r) {
   }
 }
 
-void Pantalla::vistaDispositivos(const EstadoReproduccion& e) {
+void Pantalla::vistaDispositivos(const EstadoReproduccion& e, uint8_t desp) {
   lienzo_.setTextDatum(textdatum_t::middle_center);
   lienzo_.setFont(&fEtiqueta.vlw);
   lienzo_.setTextColor(AZUL);
-  lienzo_.drawString("SONANDO EN", C, 115);
+  lienzo_.drawString("SONANDO EN", C, 100);
 
   if (e.nDispositivos == 0) {
     lienzo_.setFont(&fChica.vlw);
     lienzo_.setTextColor(GRIS);
     lienzo_.drawString("Buscando dispositivos…", C, C);
+    return;
   }
-  for (int i = 0; i < e.nDispositivos && i < 4; i++) {
-    const Dispositivo& d = e.dispositivos[i];
-    int y = 150 + i * 64 + 32;
-    lienzo_.fillSmoothCircle(100, y, 7, d.activo ? AZUL : APAGADO);
+  const int y0 = 128, alto = 52;
+  for (int k = 0; k < FILAS_DISPOSITIVOS && desp + k < e.nDispositivos; k++) {
+    const Dispositivo& d = e.dispositivos[desp + k];
+    int y = y0 + k * alto + alto / 2;
+    lienzo_.fillSmoothCircle(98, y, 6, d.activo ? AZUL : APAGADO);
     lienzo_.setTextDatum(textdatum_t::middle_left);
     lienzo_.setFont(&fLista.vlw);
-    lienzo_.setTextColor(BLANCO);
-    lienzo_.drawString(recortar(d.nombre, 180), 122, y);
-    if (d.activo) {
-      lienzo_.setTextDatum(textdatum_t::middle_right);
-      lienzo_.setFont(&fEtiqueta.vlw);
-      lienzo_.setTextColor(AZUL);
-      lienzo_.drawString("ACTIVO", 385, y);
-    }
+    lienzo_.setTextColor(d.activo ? AZUL : BLANCO);
+    lienzo_.drawString(recortar(d.nombre, 260), 116, y);
   }
+  // Flechas si hay más dispositivos arriba o abajo (girar el dedo para desplazar)
+  if (desp > 0) lienzo_.fillTriangle(C - 8, 122, C + 8, 122, C, 114, GRIS);
+  if (desp + FILAS_DISPOSITIVOS < e.nDispositivos)
+    lienzo_.fillTriangle(C - 8, y0 + FILAS_DISPOSITIVOS * alto + 4, C + 8, y0 + FILAS_DISPOSITIVOS * alto + 4, C,
+                         y0 + FILAS_DISPOSITIVOS * alto + 12, GRIS);
 }
 
 void Pantalla::capaVolumen(const EstadoReproduccion& e) {
@@ -314,7 +322,7 @@ void Pantalla::dibujar(Reproductor& r, const EstadoUI& ui, uint32_t ahora) {
   switch (ui.vista) {
     case Vista::Reproduciendo: vistaReproduciendo(e, r.portada()); break;
     case Vista::Cola: vistaCola(e, r); break;
-    case Vista::Dispositivos: vistaDispositivos(e); break;
+    case Vista::Dispositivos: vistaDispositivos(e, ui.desplazamiento); break;
   }
   if (volumen) capaVolumen(e);
 

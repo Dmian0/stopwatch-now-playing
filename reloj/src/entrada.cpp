@@ -8,9 +8,10 @@
 namespace {
 constexpr float CX = 234.0f, CY = 234.0f;
 constexpr float PASO_RUEDA = 0.14f;      // radianes por punto de volumen (~8°)
-constexpr float DECIDIR_DESDE = 60.0f;   // px recorridos antes de decidir giro/deslizar
-constexpr float DESLIZAR_DESDE = 120.0f; // si no se curvó para entonces, es deslizar
-constexpr float GIRO_MINIMO = 0.20f;     // radianes de cambio de rumbo para ser giro
+// Rueda de volumen = la orilla de la pantalla, como el "touch bezel" de Wear OS
+// (https://developer.android.com/training/wearables/ui/rotary-input). Empezar en el centro nunca es volumen.
+constexpr float R_ORILLA = 165.0f;       // px desde el centro (radio visible ~233): anillo de ~5 mm
+constexpr float ARRANQUE_RUEDA = 8.0f;   // px de movimiento en la orilla para activar la rueda
 constexpr int UMBRAL_DESLIZAR = 40;
 constexpr uint32_t MS_MANTENER = 600;
 constexpr uint32_t MS_DOBLE = 300;
@@ -72,6 +73,9 @@ void Entrada::actualizar(ColaEventos& cola) {
     t0_ = ahora;
     largo_ = 0;
     acumulado_ = 0;
+    angTotal_ = 0;
+    tang_ = rad_ = 0;
+    orilla_ = hypotf(t.x - CX, t.y - CY) >= R_ORILLA;
     angulo_ = anguloCentro(t.x, t.y);
     np_ = 0;
     px_[np_] = t.x;
@@ -97,28 +101,21 @@ void Entrada::mover(int16_t x, int16_t y, ColaEventos& cola) {
   xu_ = x;
   yu_ = y;
   largo_ += d;
-  if (np_ < MAXP) {
-    px_[np_] = x;
-    py_[np_++] = y;
-  }
   float a = anguloCentro(x, y);
   float da = envolver(a - angulo_);
   angulo_ = a;
+  angTotal_ += da;
 
-  if (modo_ == Modo::Ninguno && largo_ >= DECIDIR_DESDE) {
-    int m = np_ / 2, u = np_ - 1;
-    float h1 = atan2f(py_[m] - py_[0], px_[m] - px_[0]);
-    float h2 = atan2f(py_[u] - py_[m], px_[u] - px_[m]);
-    float giro = envolver(h2 - h1);
-    if (fabsf(giro) > GIRO_MINIMO && (giro > 0) == (da > 0)) {
-      modo_ = Modo::Rueda;
-    } else if (largo_ >= DESLIZAR_DESDE) {
-      modo_ = Modo::Deslizar;
-    }
+  bool recienDecidido = false;
+  if (modo_ == Modo::Ninguno && orilla_ && largo_ >= ARRANQUE_RUEDA) {
+    modo_ = Modo::Rueda;
+    acumulado_ = angTotal_;  // no perder lo girado al arrancar
+    recienDecidido = true;
+    Serial.println("gesto: rueda (orilla)");
   }
 
   if (modo_ == Modo::Rueda) {
-    acumulado_ += da;
+    if (!recienDecidido) acumulado_ += da;
     int16_t pasos = 0;
     while (fabsf(acumulado_) >= PASO_RUEDA) {
       int s = acumulado_ > 0 ? 1 : -1;
